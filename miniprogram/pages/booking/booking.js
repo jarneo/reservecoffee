@@ -59,7 +59,14 @@ Page({
   load() {
     // 「数据在路上」由渲染回调里的 settle 释放
     this._boot.hold()
-    call('getProject', { projectId: this.data.projectId })
+    // ⚡ 两跳并行：getMyProfile 与 getProject 互不依赖，串行会让首屏白等多一整跳 RTT。
+    //    getProfile() 内部自带 catch（不会 reject），所以这里不必担心未处理拒绝。
+    //    遮罩仍等「两者都完成」才放行 —— 黑名单阻断条 / needFill 引导条必须在遮罩内就位，
+    //    否则会出现「页面已露出、阻断条后才冒出来」的闪烁（原串行写法就是为了这个）。
+    const pProject = call('getProject', { projectId: this.data.projectId })
+    const pProfile = this.getProfile()
+
+    pProject
       .then(d => {
         const p = d.project
         const sched = d.schedules || []
@@ -80,15 +87,20 @@ Page({
           showAge: fields.indexOf('age') >= 0,
           showNote: fields.indexOf('note') >= 0
         }, () => {
-          // 第二跳：资料预填 + 黑名单 + 订阅偏好，全部就绪后再放行遮罩
-          this.getProfile().then(() => {
-            this.buildDateChips()
-            this.autoSelectFirst()
-            const introN = (p.introImages || []).length
-            this._boot.images(introN).settle(2)
-            this.applyDeepLink()
-          })
+          this.buildDateChips()
+          this.autoSelectFirst()
         })
+        return pProfile
+      })
+      .then(() => {
+        // ⚠️ 图片门只等「第一张」介绍图：
+        //    介绍图是全宽大图且当前为「原图直出」（thumb() 阶段 0 停用了 imageMogr2），
+        //    等全部 onload 会把首屏一路拖到 6s 硬超时 —— 即用户反馈的「进入项目后要等很久」。
+        //    其余介绍图已加 lazy-load，滚到视口才下载；多出来的 release 会被计数池的
+        //    「防负数」规则忽略，不会把计数打负。
+        const introN = (this.data.introImages || []).length
+        this._boot.images(Math.min(introN, 1)).settle(2)
+        this.applyDeepLink()
       })
       .catch(e => {
         wx.showToast({ title: e.message || '加载失败', icon: 'none' })
@@ -403,7 +415,7 @@ Page({
       return wx.showModal({ title: '这个场次约不上了', content: this.data.unavailable, showCancel: false })
     }
     if (this.data.blocked) {
-      return wx.showModal({ title: '暂时无法预约', content: '您的账号当前无法在线预约，如有疑问请直接联系店家沟通。', showCancel: false })
+      return wx.showModal({ title: '暂时无法预约', content: '您的账号当前无法在线预约', showCancel: false })
     }
     const { name, phone, partySize, note, wechat, gender, age, fields } = this.data
     if (!name.trim()) {

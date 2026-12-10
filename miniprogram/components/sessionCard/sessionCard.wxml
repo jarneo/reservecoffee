@@ -1,7 +1,7 @@
 <view class="scard">
   <view class="scard-row">
     <view class="bold scard-time">{{session.start}} – {{session.end}}</view>
-    <view class="badge {{session.remaining<=0?'full':(session.paused?'paused':'ok')}}">{{session.paused?'已暂停':(session.remaining<=0?'已满':'剩'+session.remaining+'/'+session.capacity)}}</view>
+    <view class="badge {{session.paused?'paused':(session.remaining<=0?'full':'ok')}}">{{session.paused?'已暂停':(session.remaining<=0?'已满员':'剩'+session.remaining+'/'+session.capacity)}}</view>
   </view>
   <view wx:if="{{session.desc}}" class="xs muted" style="margin-top:6rpx">{{session.desc}}</view>
       <view class="actions" wx:if="{{showPause || canChangeCap || showCancel}}">

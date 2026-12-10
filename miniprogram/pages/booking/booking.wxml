@@ -10,7 +10,9 @@
     <block wx:if="{{introImages.length}}">
       <view class="intro-stack">
         <view wx:for="{{introImages}}" wx:key="fileId" class="intro-item" bindtap="previewIntro" data-i="{{index}}">
-          <image class="intro-img" src="{{item.url}}" mode="widthFix" bindload="onBootImg" binderror="onBootImg"/>
+          <!-- lazy-load 只给第 2 张起：第 1 张在首屏视口内、且被就绪门计入（bindload 计数），
+               加了 lazy-load 反而有「视口外不触发 → 门不归零」的历史风险 -->
+          <image class="intro-img" src="{{item.url}}" mode="widthFix" lazy-load="{{index > 0}}" bindload="onBootImg" binderror="onBootImg"/>
           <view wx:if="{{item.caption}}" class="intro-cap">{{item.caption}}</view>
         </view>
       </view>
@@ -65,7 +67,9 @@
         class="schip {{(item.paused||item.blocked||item.expired||item.remaining<=0)?'dis':''}} {{(selSession&&selSession.id===item.id)?'on':''}}"
         data-id="{{item.id}}" bindtap="selectSession">
         <view class="sc-time">{{item.start}}–{{item.end}}</view>
-        <view wx:if="{{showSeatInfo}}" class="sc-badge {{item.expired?'b-exp':(item.remaining<=0?'b-full':((item.paused||item.blocked)?'b-pau':'b-ok'))}}">{{item.expired?'过期':(item.remaining<=0?'满':(item.paused||item.blocked?'暂停':('剩'+item.remaining)))}}</view><view wx:else class="sc-badge b-ok">可约</view>
+        <!-- ⚠️ 不按 showSeatInfo 分支写死文案：它只控制「是否暴露剩余数量」，
+             状态（暂停/过期/满员）必须始终显示。优先级与 app 标签口径一致：暂停 > 过期 > 满员 > 可约。 -->
+        <view class="sc-badge {{item.paused||item.blocked?'b-pau':(item.expired?'b-exp':(item.remaining<=0?'b-full':'b-ok'))}}">{{item.paused||item.blocked?'已暂停':(item.expired?'已过期':(item.remaining<=0?'已满员':(showSeatInfo?('剩'+item.remaining):'可约')))}}</view>
       </view>
     </view>
 
@@ -73,7 +77,7 @@
     <view wx:if="{{selSession}}" id="bookForm" class="book-form">
       <view wx:if="{{blocked}}" class="bl-block">
         <view class="bl-title">⚠ 暂时无法预约</view>
-        <view class="bl-text">您的账号当前无法在线预约<text wx:if="{{blockReason}}">（{{blockReason}}）</text>。如有疑问，请直接联系店家沟通。</view>
+        <view class="bl-text">您的账号当前无法在线预约</view>
       </view>
 
       <view wx:if="{{unavailable}}" class="bl-block">
@@ -84,7 +88,7 @@
       <view wx:if="{{!unavailable}}" class="card">
         <view class="bold">{{project.name}}</view>
         <view class="sm muted" style="margin-top:8rpx">{{selectedDate}} · {{selSession.start}} – {{selSession.end}}</view>
-        <view wx:if="{{showSeatInfo}}" class="sm muted">可约剩 {{selSession.remaining}} / {{selSession.capacity}}</view>
+        <view wx:if="{{showSeatInfo}}" class="sm muted">{{selSession.remaining<=0?'已满员':('可约剩 '+selSession.remaining+' / '+selSession.capacity)}}</view>
       </view>
 
       <view wx:if="{{needFill && !unavailable && !blocked}}" class="need-fill">
@@ -158,9 +162,10 @@
         <view class="card">
           <view class="row between">
             <view class="bold">{{item.start}} – {{item.end}}</view>
-            <view wx:if="{{showSeatInfo}}" class="badge {{item.expired?'expired':(item.remaining<=0?'full':((item.paused||item.blocked)?'paused':'ok'))}}">{{item.expired?'已过期':(item.remaining<=0?'已满':'剩 '+item.remaining+'/'+item.capacity)}}</view>
+            <view wx:if="{{showSeatInfo}}" class="badge {{item.paused||item.blocked?'paused':(item.expired?'expired':(item.remaining<=0?'full':'ok'))}}">{{item.paused||item.blocked?'已暂停':(item.expired?'已过期':(item.remaining<=0?'已满员':'剩 '+item.remaining+'/'+item.capacity))}}</view>
           </view>
-          <view wx:if="{{showSeatInfo}}" class="sm muted" style="margin-top:6rpx">{{item.expired?'本场已过期':(item.paused||item.blocked?'本场已暂停':(item.remaining<=0?'人数已满':'可预约'))}}</view><view wx:else class="sm muted" style="margin-top:6rpx">{{item.expired?'本场已过期':(item.paused||item.blocked?'本场已暂停':'可预约')}}</view>
+          <!-- 辅助说明不需要 showSeatInfo 分支：满员/暂停/过期是状态，必须始终可见；只有「余量数字」才受开关控制 -->
+          <view class="sm muted" style="margin-top:6rpx">{{item.paused||item.blocked?'本场已暂停':(item.expired?'本场已过期':(item.remaining<=0?'本场已满员':'可预约'))}}</view>
         </view>
         <reservee list="{{item.people}}" canCancel="{{item.cancelable}}" canReview="{{true}}" bind:cancel="onCancel" bind:review="onReview" />
       </view>

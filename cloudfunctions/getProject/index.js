@@ -1,31 +1,39 @@
-// getProject — 单项目详情 + 全部日期场次（顾客端选日期/场次用）
-const { db, COL, ok, fail, cloud, notifyWindowCfg, loadAiSwitch, thumb } = require('./lib')
+// getProject — 单项目详情 + 可约窗口内的日期场次（顾客端选日期/场次用）
+//
+// ⚠️ 性能改造（2026-11-24）：原来有 7~9 次**串行** await（project → schedules →
+//    introImages → related → config → icon → image → aiSwitch），加上 schedules 的
+//    `where({projectId})` **没有日期上界、也没有 limit**，云函数端默认只返回 100 条、
+//    按 date 升序 → 老项目拿到的是「最早的 100 个日期」，既白传体积又可能缺近期场次。
+//    现改为：project 拿到后其余全部 Promise.all 并行；schedules 收紧到
+//    [今天, 今天+advanceDays] 且显式 limit；图标与封面合并成一次 getTempFileURL。
+//
+//    对前端语义零变化：booking/confirm/ai/result/menu 都只用到「今天之后的可约窗口」，
+//    窗口外的历史场次本来就是死数据（前端 nearestOpenDate / buildDateChips 也会过滤掉）。
+const { db, COL, ok, fail, cloud, _, ymd, addDays, notifyWindowCfg, loadAiSwitch, thumb } = require('./lib')
+
+// 单项目一次最多带回的日期条数（防极端配置把返回体打爆）
+const SCHED_LIMIT = 100
+
+// 批量把 cloud fileID 解析为临时下载链接（一次调用换回全部，避免 N 次网络往返）
+async function resolveUrls(fileIds) {
+  const ids = (fileIds || []).filter(Boolean)
+  const map = {}
+  if (!ids.length) return map
+  try {
+    const res = await cloud.getTempFileURL({ fileList: ids })
+    ;(res.fileList || []).forEach(f => { if (f && f.fileID && f.tempFileURL) map[f.fileID] = f.tempFileURL })
+  } catch (e) { console.warn('[getProject] getTempFileURL failed:', e.message) }
+  return map
+}
 
 // 解析介绍图片临时 URL：输入 [{fileId,...}]，返回带 url 的数组（按 sort 排序）
 async function resolveIntroImages(list) {
   if (!Array.isArray(list) || !list.length) return []
-  const fileList = list.map(it => it.fileId).filter(Boolean)
-  let urlMap = {}
-  if (fileList.length) {
-    try {
-      const res = await cloud.getTempFileURL({ fileList })
-      ;(res.fileList || []).forEach(f => { if (f.fileID) urlMap[f.fileID] = f.tempFileURL })
-    } catch (e) { console.warn('[getProject] getTempFileURL failed:', e.message) }
-  }
+  const urlMap = await resolveUrls(list.map(it => it.fileId))
   // 介绍图在 booking 页全宽展示（.intro-img width:100%），750x 足够
   return list
     .map(it => ({ ...it, url: thumb(urlMap[it.fileId] || '', 'cover') }))
     .sort((a, b) => (a.sort || 0) - (b.sort || 0))
-}
-
-// 解析单个主图（云文件ID -> 临时URL）
-async function resolveImage(fileId) {
-  if (!fileId) return ''
-  try {
-    const res = await cloud.getTempFileURL({ fileList: [fileId] })
-    const f = (res.fileList || [])[0]
-    return (f && f.fileID) ? f.tempFileURL : ''
-  } catch (e) { console.warn('[getProject] resolveImage failed:', e.message); return '' }
 }
 
 // 展开关联项目：按 relatedProjectIds 原序返回精简字段（仅已发布），用于顾客端「关联项目」模块
@@ -38,14 +46,8 @@ async function resolveRelated(ids) {
   const map = {}
   docs.forEach(d => { if (d) map[d._id] = d })
   const valid = ids.map(id => map[id]).filter(d => d && d.published)
-  const fileIds = valid.map(d => d.iconFileId).filter(Boolean)
-  let urlMap = {}
-  if (fileIds.length) {
-    try {
-      const res = await cloud.getTempFileURL({ fileList: fileIds })
-      ;(res.fileList || []).forEach(f => { if (f.fileID) urlMap[f.fileID] = f.tempFileURL })
-    } catch (e) { console.warn('[getProject] resolveRelated getTempFileURL failed:', e.message) }
-  }
+  // 与介绍图/封面共用同一个 resolveUrls，少一次 getTempFileURL 往返
+  const urlMap = await resolveUrls(valid.map(d => d.iconFileId))
   return valid.map(d => ({
     _id: d._id,
     name: d.name,
@@ -58,14 +60,30 @@ exports.main = async (event) => {
   const { projectId } = event
   if (!projectId) return fail('缺少 projectId')
 
+  // ── 第一跳：项目本体（后续所有查询都依赖它的 advanceDays / introImages 等配置）──
   const pRes = await db.collection(COL.projects).doc(projectId).get().catch(() => ({ data: null }))
   const p = pRes.data
   if (!p || !p.published) return fail('项目不存在或未发布')
 
-  const sch = await db.collection(COL.schedules)
-    .where({ projectId })
-    .orderBy('date', 'asc')
-    .get()
+  // ── 第二跳：其余全部并行（原来这里是 6~8 次串行 await）──
+  const today = ymd(new Date())
+  const maxWin = addDays(Number(p.advanceDays) || 7)
+
+  const [sch, swRes2, aiEnabled, introImages, relatedProjects, urlMap] = await Promise.all([
+    db.collection(COL.schedules)
+      .where({ projectId, date: _.gte(today).and(_.lte(maxWin)) })
+      .orderBy('date', 'asc')
+      .limit(SCHED_LIMIT)
+      .get()
+      .catch(() => ({ data: [] })),
+    // 通知时间窗配置：顾客端据此按预约时间轴裁剪「本次该申请哪几个订阅模板」（≤3，一次弹窗）
+    db.collection('config').doc('smsnotify').get().catch(() => ({ data: null })),
+    loadAiSwitch(db).catch(() => true),
+    resolveIntroImages(p.introImages || []),
+    resolveRelated(p.relatedProjectIds || []),
+    // 图标 + 封面合并成一次 getTempFileURL（原来是两次串行调用）
+    resolveUrls([p.iconFileId, p.image])
+  ])
 
   const schedules = (sch.data || []).map(s => ({
     date: s.date,
@@ -81,24 +99,17 @@ exports.main = async (event) => {
     }))
   }))
 
-  const introImages = await resolveIntroImages(p.introImages || [])
-  const relatedProjects = await resolveRelated(p.relatedProjectIds || [])
-
-  // 通知时间窗配置：顾客端据此按预约时间轴裁剪「本次该申请哪几个订阅模板」（≤3，一次弹窗）
-  const swRes2 = await db.collection('config').doc('smsnotify').get().catch(() => ({ data: null }))
-  const notifyCfg = notifyWindowCfg(swRes2 && swRes2.data)
-
   const project = {
     _id: p._id,
     name: p.name,
     paused: !!p.paused,
     icon: p.icon,
-    iconUrl: thumb(await resolveImage(p.iconFileId), 'icon'),
+    iconUrl: thumb(urlMap[p.iconFileId] || '', 'icon'),
     image: p.image,
-    imageUrl: thumb(await resolveImage(p.image), 'cover'),
+    imageUrl: thumb(urlMap[p.image] || '', 'cover'),
     intro: p.intro,
     introImages,                       // 已解析临时 URL 的介绍图集
-    relatedProjects,                    // 关联项目（已展开精简字段，按原序）
+    relatedProjects,                   // 关联项目（已展开精简字段，按原序）
     needReview: !!p.needReview,
     dailyLimit: p.dailyLimit || 1,
     advanceDays: p.advanceDays || 7,
@@ -115,5 +126,6 @@ exports.main = async (event) => {
     slotTemplate: p.slotTemplate || []
   }
 
-  return ok({ project, schedules, notifyCfg, aiEnabled: await loadAiSwitch(db).catch(() => true) })
+  console.log('[getProject]', projectId, 'schedules=', schedules.length, 'window=', today, '~', maxWin)
+  return ok({ project, schedules, notifyCfg: notifyWindowCfg(swRes2 && swRes2.data), aiEnabled })
 }

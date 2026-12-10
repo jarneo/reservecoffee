@@ -2,7 +2,7 @@
   <!-- 黑名单阻断：进入本页即检出，避免用户填完表单提交后才被拒 -->
   <view wx:if="{{blocked}}" class="bl-block">
     <view class="bl-title">⚠ 暂时无法预约</view>
-    <view class="bl-text">您的账号当前无法在线预约<text wx:if="{{blockReason}}">（{{blockReason}}）</text>。如有疑问，请直接联系店家沟通。</view>
+    <view class="bl-text">您的账号当前无法在线预约</view>
   </view>
 
   <!-- 场次失效阻断：URL Link 落地时可能场次已被约满/下架，避免展示一个提交必失败的空表单 -->
@@ -15,7 +15,7 @@
   <view wx:if="{{!unavailable}}" class="card">
     <view class="bold">{{projectName}}</view>
     <view class="sm muted" style="margin-top:8rpx">{{date}} · {{session.start}} – {{session.end}}</view>
-    <view wx:if="{{showSeatInfo}}" class="sm muted">可约剩 {{session.remaining}} / {{session.capacity}}</view>
+    <view wx:if="{{showSeatInfo}}" class="sm muted">{{session.remaining<=0?'已满员':('可约剩 '+session.remaining+' / '+session.capacity)}}</view>
   </view>
 
   <!-- 资料引导条：称呼/手机号缺任一项时显示。

@@ -263,7 +263,7 @@ Page({
     if (this.data.blocked) {
       return wx.showModal({
         title: '暂时无法预约',
-        content: '您的账号当前无法在线预约，如有疑问请直接联系店家沟通。',
+        content: '您的账号当前无法在线预约',
         showCancel: false
       })
     }

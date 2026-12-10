@@ -169,13 +169,23 @@ async function oldMain() {
 const NEW = require(path.join(FN_DIR, 'index.js'))
 
 // 把 URL 里的缩略图参数剥掉再比较：这是本次改造唯一的预期差异
-const strip = o => JSON.parse(JSON.stringify(o).replace(/&imageMogr2\/[^"'\\]*/g, ''))
+// 深比较前统一归一化：
+//   · 剥掉 imageMogr2 参数（阶段 0 起 thumb() 不再追加，保留这步让旧实现也能对齐）
+//   · 丢掉 products[].ratio —— 它是后期新增字段（首页瀑布流估高用），
+//     oldMain 是改造前的实现快照，本来就没有这个字段，不丢会永远深比较失败
+const strip = o => JSON.parse(
+  JSON.stringify(o, (k, v) => (k === 'ratio' ? undefined : v))
+    .replace(/&imageMogr2\/[^"'\\]*/g, '')
+)
 
 async function run() {
   console.log('\n──── A. thumb 缩略图工具 ────')
   const U = 'https://636c-x.tcb.qcloud.la/a.jpg?sign=abc&t=123'
-  ok(thumb(U, 'card') === U + '&imageMogr2/thumbnail/400x/quality/72', '云存储链接追加参数（已有 ? → 用 &）')
-  ok(thumb('https://636c-x.tcb.qcloud.la/a.jpg', 'card') === 'https://636c-x.tcb.qcloud.la/a.jpg?imageMogr2/thumbnail/400x/quality/72', '无 query 时用 ?')
+  // ⚠️ 阶段 0（2026-09-29）已停用 imageMogr2 实时处理（数据万象按次计费），
+  //    thumb() 退化为「原图直出」。若将来把 ENABLE_CI_THUMB 改回 true，
+  //    这三条断言要同步改回「追加缩略参数」的写法。
+  ok(thumb(U, 'card') === U, '云存储链接原样返回（阶段 0 停用 imageMogr2）')
+  ok(thumb('https://636c-x.tcb.qcloud.la/a.jpg', 'card') === 'https://636c-x.tcb.qcloud.la/a.jpg', '无 query 也不追加参数（同上）')
   ok(thumb('', 'card') === '', '空值 → 空')
   ok(thumb(null, 'card') === '', 'null → 空')
   ok(thumb('https://other.cdn.com/a.jpg', 'card') === 'https://other.cdn.com/a.jpg', '非云存储域名 → 原样返回')
@@ -212,7 +222,7 @@ async function run() {
   ok(newR.data.products.length === 3, '只返回在售菜品（r4 下架被过滤）')
   ok(r1.reviewCount === 2 && r2.reviewCount === 0, '评价数正确（r1=2，r2 的评价是 hidden 不计入）')
   ok(r3HasNoImg(newR.data.products), '无图菜品 imageUrl 为空字符串，不是 undefined')
-  ok(newR.data.homepage.heroImageUrl.indexOf('imageMogr2/thumbnail/750x') > 0, '头图走 hero 档（750x）')
+  ok(newR.data.homepage.heroImageUrl.indexOf('imageMogr2') < 0 && newR.data.homepage.heroImageUrl !== '', '头图原图直出，不再附加 imageMogr2（阶段 0）')
 
   console.log('\n──── D. 调用次数（并行化收益）────')
   const count = (log, pred) => log.filter(pred).length

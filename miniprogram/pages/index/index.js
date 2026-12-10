@@ -138,7 +138,8 @@ Page({
         patch.colB = cols.colB
       }
       this.setData(patch, () => {
-        if (!first) return
+        // 非首屏渲染（缓存命中后的静默刷新）：不动图片门，并把预算清零
+        if (!first) { this._imgBudget = 0; return }
         // 图片门：在渲染回调里统计首屏真实图片张数（此时图片尚未开始加载，
         // bindload 必然晚于声明，不会漏计）。与数据门共用同一个硬超时。
         const heroN = this.data.homepage.heroImageUrl ? 1 : 0
@@ -146,7 +147,14 @@ Page({
         //   1) top 是本次真正渲染的数据源，分类视图（activeCat!=='all'）下 colA/colB 还是上一次的残留；
         //   2) 语义更直白——「本屏要显示几张图」而不是「两列各几张」。
         const menuN = (top || []).filter(x => x.imageUrl).length
-        this._boot.images(heroN + menuN).settle(1)
+        // ⚡ 图片门不再等「全部」图片：头图 + 最多 2 张菜品图已足够填满首屏。
+        //    其余图片照常加载，只是不阻塞遮罩 —— 弱网下等满 15 张原图（当前 thumb() 原图直出）
+        //    会一路撞到 6000ms 硬超时，这正是「要等全量加载完才展示页面」的直接原因。
+        //    onBootImg 用 _imgBudget 只放行前 N 次 load，多余的 release 直接丢弃，
+        //    避免「没被计入的图片」把计数打乱（否则门会提前关、等于一张都没等）。
+        const budget = heroN + Math.min(menuN, 2)
+        this._imgBudget = budget
+        this._boot.images(budget).settle(1)
       })
     })
   },
@@ -178,7 +186,11 @@ Page({
   },
 
   // bindload / binderror 共用：单张图失败也算完成，不阻塞整页
+  // ⚠️ 必须过 _imgBudget 闸门：图片门只计前 N 张（见 renderHomepage），
+  //    未被计入的图片若也 release，会把计数提前打光 —— 门会「一张都没等就关」。
   onBootImg() {
+    if (!(this._imgBudget > 0)) return
+    this._imgBudget -= 1
     this._boot.image()
   },
 
