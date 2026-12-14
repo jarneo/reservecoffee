@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>公众号文字链 → 小程序 AI 咨询 · 秒回原型</title>
+<style>
+  :root{
+    --ink:#1A1A1A; --ink-2:#555555; --ink-3:#999999; --line:#E7E7E7;
+    --fill:#F5F5F5; --fill-2:#FAFAFA; --brand:#7A5230; --link:#576B95; --oa:#EFEFF4;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; background:#EDEDED; color:var(--ink);
+    font-family:-apple-system,"PingFang SC","Helvetica Neue",Helvetica,sans-serif;
+    padding:26px 20px 44px;
+  }
+  .page-head{max-width:1120px;margin:0 auto 20px;}
+  .page-head h1{font-size:20px;font-weight:600;margin:0 0 8px;}
+  .page-head p{font-size:13px;color:var(--ink-2);line-height:1.7;margin:0;}
+  .speedbar{
+    max-width:1120px;margin:0 auto 20px;display:flex;gap:12px;flex-wrap:wrap;
+  }
+  .sp{
+    flex:1;min-width:210px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px;
+  }
+  .sp .lab{font-size:12px;color:var(--ink-2);margin-bottom:6px;}
+  .sp .big{font-size:24px;font-weight:600;line-height:1;}
+  .sp .big small{font-size:13px;font-weight:400;color:var(--ink-3);}
+  .sp.old .big{color:#B25B2A;}
+  .sp.new .big{color:var(--brand);}
+  .sp .sub{font-size:11px;color:var(--ink-3);margin-top:7px;line-height:1.5;}
+  .stage{max-width:1120px;margin:0 auto;display:flex;gap:34px;flex-wrap:wrap;align-items:flex-start;}
+  .col{width:375px;}
+  .col-label{font-size:12px;color:var(--ink-2);margin:0 0 10px 4px;display:flex;align-items:center;gap:8px;}
+  .col-label b{font-size:13px;color:var(--ink);font-weight:600;}
+  .pill{font-size:10px;color:var(--brand);border:1px solid var(--brand);border-radius:10px;padding:1px 8px;}
+  .pill.gray{color:var(--ink-3);border-color:var(--line);}
+  .frame{
+    width:375px; height:620px; background:var(--fill-2); border-radius:32px;
+    box-shadow:0 16px 44px rgba(0,0,0,.16); border:1px solid #dcdcdc;
+    display:flex; flex-direction:column; overflow:hidden; position:relative;
+  }
+  .notch{height:26px;display:flex;align-items:center;justify-content:center;background:#fff;flex:0 0 auto;}
+  .notch span{width:110px;height:16px;background:#111;border-radius:0 0 12px 12px;}
+  .nav{height:48px;display:flex;align-items:center;gap:8px;padding:0 14px;border-bottom:1px solid var(--line);background:#fff;flex:0 0 auto;}
+  .nav .back{font-size:20px;width:24px;color:var(--ink);}
+  .nav .title{flex:1;font-size:16px;font-weight:600;text-align:center;}
+  .nav .more{width:24px;text-align:right;font-size:18px;color:var(--ink-2);}
+  .chat{flex:1;overflow-y:auto;padding:14px;background:var(--oa);}
+  .chat::-webkit-scrollbar{width:0;}
+  .avatar{width:34px;height:34px;border-radius:5px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;}
+  .avatar.oa{background:#2E7D6B;color:#fff;}
+  .avatar.me{background:#4A90D9;color:#fff;}
+  .row{display:flex;gap:9px;margin-bottom:16px;align-items:flex-start;}
+  .row.user{flex-direction:row-reverse;}
+  .bubble{max-width:76%;padding:10px 13px;font-size:14px;line-height:1.6;border-radius:5px;background:#fff;word-break:break-word;}
+  .row.user .bubble{background:#95EC69;}
+  .tlink{color:var(--link);cursor:pointer;}
+  .tlink:hover{text-decoration:underline;}
+  .timestamp{font-size:10px;color:var(--ink-3);text-align:center;margin:2px 0 14px;}
+  .ts{font-size:10px;color:var(--ink-3);margin-left:43px;margin-top:-10px;margin-bottom:14px;}
+  /* 小程序侧 */
+  .ai-nav .ai-tag{font-size:10px;color:var(--brand);border:1px solid var(--brand);border-radius:5px;padding:1px 5px;}
+  .ai-chat{background:var(--fill-2);}
+  .avatar.ai{background:var(--brand);color:#fff;font-size:13px;border-radius:50%;}
+  .avatar.ai-me{background:var(--ink);color:#fff;border-radius:50%;}
+  .bubble.ai{background:#fff;border:1px solid var(--line);border-bottom-left-radius:3px;border-radius:12px;}
+  .bubble.ai-me{background:var(--ink);color:#fff;border-radius:12px;}
+  .welcome{font-size:12px;color:var(--ink-3);line-height:1.6;margin-bottom:12px;text-align:center;}
+  .welcome b{color:var(--brand);}
+  .typing{display:inline-flex;gap:3px;align-items:center;}
+  .typing i{width:5px;height:5px;background:var(--ink-3);border-radius:50%;display:inline-block;}
+  .panel{max-width:1120px;margin:24px auto 0;background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px 20px;}
+  .panel h2{font-size:15px;font-weight:600;margin:0 0 12px;}
+  .variants{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;}
+  .variant{border:1px solid var(--line);border-radius:10px;padding:13px;cursor:pointer;transition:border-color .15s;}
+  .variant:hover{border-color:var(--brand);}
+  .variant.sel{border-color:var(--brand);background:#FBF7F2;}
+  .variant .tag{font-size:11px;color:var(--brand);margin-bottom:7px;}
+  .variant .vt{font-size:14px;font-weight:600;margin-bottom:5px;}
+  .variant .vd{font-size:12px;color:var(--ink-2);line-height:1.6;}
+  .kv{font-size:12px;color:var(--ink-2);line-height:1.9;margin-top:14px;border-top:1px dashed var(--line);padding-top:12px;}
+  .kv code{background:var(--fill);padding:2px 5px;border-radius:4px;font-size:11px;color:var(--brand);word-break:break-all;}
+  .note{font-size:12px;color:var(--ink-3);margin-top:10px;line-height:1.7;}
+  .btn{display:inline-block;margin-top:14px;background:var(--brand);color:#fff;border:none;border-radius:8px;padding:9px 16px;font-size:13px;cursor:pointer;}
+  .btn.ghost{background:#fff;color:var(--brand);border:1px solid var(--brand);margin-left:8px;}
+</style>
+</head>
+<body>
+
+<div class="page-head">
+  <h1>公众号文字链 → 小程序 AI 咨询 · 秒回原型</h1>
+  <p>公众号<strong>不生成卡片、不调用微信 API</strong>，直接秒回一条带小程序的<strong>文字链</strong>消息。点文字链 → 进小程序 AI 咨询页，原话原样带入并自动发出。点下面的文字链或「演示跳转」看效果。</p>
+</div>
+
+<div class="speedbar">
+  <div class="sp old">
+    <div class="lab">现在的卡片方案</div>
+    <div class="big">~1.3<small> 秒生成 + 微信重发</small></div>
+    <div class="sub">要换 token + 生成链接，冷启动更慢；超时触发微信重发 3 次，体感可达数十秒</div>
+  </div>
+  <div class="sp new">
+    <div class="lab">a 标签文字链方案</div>
+    <div class="big">~0.1<small> 秒 纯拼字符串</small></div>
+    <div class="sub">零网络往返，远低于微信 5 秒死线，一次送达、不重发</div>
+  </div>
+</div>
+
+<div class="stage">
+  <!-- 公众号 -->
+  <div class="col">
+    <div class="col-label"><b>① 公众号会话</b><span class="pill">被动回复 · 秒回</span></div>
+    <div class="frame">
+      <div class="notch"><span></span></div>
+      <div class="nav"><span class="back">‹</span><span class="title">二曜路8号咖啡和清酒</span><span class="more">···</span></div>
+      <div class="chat">
+        <div class="timestamp">今天 23:16</div>
+        <div class="row user"><div class="bubble">明天下午两点，两位法兰绒</div><div class="avatar me">我</div></div>
+        <div class="row">
+          <div class="avatar oa">曜</div>
+          <div class="bubble" id="oaReply"></div>
+        </div>
+        <div class="ts" id="replyMeta"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 小程序 -->
+  <div class="col">
+    <div class="col-label"><b>② 小程序 AI 咨询页</b><span class="pill gray">点文字链后</span></div>
+    <div class="frame">
+      <div class="notch"><span></span></div>
+      <div class="nav ai-nav"><span class="back">‹</span><span class="title">AI咨询 <span class="ai-tag">小曜</span></span><span class="more">···</span></div>
+      <div class="chat ai-chat" id="aiChat">
+        <div class="welcome">我是二曜路8号咖啡清酒的 <b>AI咨询助理小曜</b><br>店铺 / 菜单 / 预约 / 冲煮参数都能问我</div>
+        <div id="aiMsgs"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="panel">
+  <h2>回复文案 · 点选预览（蓝色文字链就是可点击的小程序入口）</h2>
+  <div class="variants" id="variants">
+    <div class="variant sel" data-t="您的问题已带到小程序，" data-l="点这里，小曜继续帮您安排" data-d="。点开后问题会自动带过去，直接接着聊、可完成预约。">
+      <div class="tag">版本 A · 直接（推荐）</div>
+      <div class="vt">您的问题已带到小程序，<span style="color:var(--link)">点这里，小曜继续帮您安排</span></div>
+      <div class="vd">点开后问题会自动带过去，直接接着聊、可完成预约。</div>
+    </div>
+    <div class="variant" data-t="收到～小店位置小，预约细节和小曜在小程序里说更清楚，" data-l="点这里继续咨询" data-d="。您刚发的话已经带过去了。">
+      <div class="tag">版本 B · 亲切</div>
+      <div class="vt">收到～小店位置小，预约细节和小曜在小程序里说更清楚，<span style="color:var(--link)">点这里继续咨询</span></div>
+      <div class="vd">您刚发的话已经带过去了。</div>
+    </div>
+    <div class="variant" data-t="为了给您留好位置，麻烦" data-l="点这里把问题发给小曜" data-d="，马上帮您安排～（原话已带到小程序）">
+      <div class="tag">版本 C · 促行动</div>
+      <div class="vt">为了给您留好位置，麻烦<span style="color:var(--link)">点这里把问题发给小曜</span></div>
+      <div class="vd">马上帮您安排～（原话已带到小程序）</div>
+    </div>
+  </div>
+  <div class="kv" id="kv">
+    文字链底层格式：<code>&lt;a data-miniprogram-appid="wxb97578ed89c6e2c7" data-miniprogram-path="pages/ai/ai?from=oa&amp;mode=ask&amp;ask=明天下午两点，两位法兰绒"&gt;点这里&lt;/a&gt;</code>
+  </div>
+  <div class="note">
+    说明：文字链点击后在微信内直接唤起小程序 AI 咨询页，无需生成任何链接。<code style="background:var(--fill);padding:1px 4px;border-radius:3px;">ask</code> 参数把顾客原话带过去，落地后自动发出。AppID 须与公众号已绑定（本店已绑定）。
+  </div>
+  <button class="btn" onclick="jump()">演示跳转 →</button>
+  <button class="btn ghost" onclick="reset()">重置</button>
+</div>
+
+<script>
+  var cur = document.querySelector('.variant.sel');
+  function renderReply(){
+    var t=cur.dataset.t, l=cur.dataset.l, d=cur.dataset.d;
+    document.getElementById('oaReply').innerHTML = t + '<span class="tlink" onclick="jump()">' + l + '</span>' + d;
+    document.getElementById('replyMeta').textContent = '秒回 · 不经过 AI 与微信链接生成';
+  }
+  document.querySelectorAll('.variant').forEach(function(v){
+    v.addEventListener('click', function(){
+      document.querySelectorAll('.variant').forEach(function(x){x.classList.remove('sel');});
+      v.classList.add('sel'); cur=v; renderReply();
+    });
+  });
+  function jump(){
+    var ask='明天下午两点，两位法兰绒';
+    var box=document.getElementById('aiMsgs');
+    box.innerHTML='';
+    var u=document.createElement('div'); u.className='row user';
+    u.innerHTML='<div class="bubble ai-me">'+ask+'</div><div class="avatar ai-me">我</div>';
+    box.appendChild(u);
+    var r=document.createElement('div'); r.className='row';
+    r.innerHTML='<div class="avatar ai">曜</div><div class="bubble ai"><span class="typing"><i></i><i></i><i></i></span></div>';
+    box.appendChild(r);
+    setTimeout(function(){
+      r.querySelector('.bubble').innerHTML='收到～明天下午两位法兰绒深烘咖啡对吗？<br>请问怎么称呼您、留个手机号方便联系？';
+    },900);
+  }
+  function reset(){
+    document.getElementById('aiMsgs').innerHTML='';
+    renderReply();
+  }
+  renderReply();
+</script>
+</body>
+</html>

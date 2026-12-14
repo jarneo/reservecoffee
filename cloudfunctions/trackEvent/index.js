@@ -11,7 +11,12 @@ const { db, ok, fail, wxCtx } = require('./lib')
 
 // ⚠️ type 白名单：新增类型必须同时更新 getAnalytics 的聚合口径，否则该类型只入库不参与统计。
 //    share_timeline / open_from_share 用于区分「从分享卡片进入」；spm_enter 用于单页模式（scene 1154）排查。
-const TYPES = ['visit', 'view_project', 'click_book', 'share_timeline', 'open_from_share', 'spm_enter']
+const TYPES = [
+  'visit', 'view_project', 'click_book', 'share_timeline', 'open_from_share', 'spm_enter',
+  // AI 咨询漏斗（2026-12-14）：卡片点击 → 提交预约 → 中途放弃
+  // 与 aiLogs.sessionId 配合，可区分「没收到卡片 / 收到没点 / 点了没提交」
+  'ai_card_click', 'ai_submit', 'ai_drop'
+]
 
 exports.main = async (event) => {
   const { OPENID } = wxCtx()
@@ -30,6 +35,11 @@ exports.main = async (event) => {
         scene: Number(event && event.scene) || 0,
         // route：来源页面路由，便于定位是哪条分享链路
         route: String((event && event.route) || '').slice(0, 200),
+        // AI 漏斗专用：channel=oa 表示公众号引流；logId 关联 aiLogs，sessionId 串联同一会话
+        channel: (event && event.channel) || '',
+        logId: String((event && event.logId) || '').slice(0, 100),
+        sessionId: String((event && event.sessionId) || '').slice(0, 100),
+        dropReason: String((event && event.dropReason) || '').slice(0, 100),
         createdAt: Date.now()
       }
     })

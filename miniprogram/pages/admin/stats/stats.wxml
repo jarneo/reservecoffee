@@ -22,9 +22,9 @@
     <view class="note">整体转化率 = 提交预约UV ÷ 访问UV。</view>
   </view>
 
-  <!-- 板块1.5 AI 预约对话 -->
+  <!-- 板块1.5 AI 咨询对话 -->
   <view class="sec">
-    <view class="sh">AI 预约对话</view>
+    <view class="sh">AI 咨询对话</view>
     <view class="kpis">
       <view class="kpi"><view class="label">对话次数</view><view class="num">{{view.ai.turns}}</view></view>
       <view class="kpi"><view class="label">对话人数</view><view class="num">{{view.ai.users}}</view></view>
@@ -32,7 +32,7 @@
       <view class="kpi"><view class="label">预约成功单数</view><view class="num">{{view.ai.booked}}</view></view>
     </view>
 
-    <view class="sub"><text>AI 预约漏斗（人数口径）</text></view>
+    <view class="sub"><text>AI 咨询→预约漏斗（人数口径）</text></view>
     <view class="fn" wx:for="{{view.ai.funnel}}" wx:key="key">
       <view class="fn-row"><text>{{item.label}}</text><text>{{item.uv}} 人</text></view>
       <view class="bar" style="width:{{item.pct}}%">{{item.uv}}</view>

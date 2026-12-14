@@ -82,7 +82,7 @@ function buildView(d) {
   const crossCombos = barsOf(cx.combos, Math.max(...cx.combos.map(x => x.uv), 1))
   const crossPairs = barsOf(cx.pairs, Math.max(...cx.pairs.map(x => x.uv), 1))
 
-  // ===== 板块 AI 预约对话（含三层漏斗：沟通 → 确认 → 预约成功） =====
+  // ===== 板块 AI 咨询对话（含三层漏斗：沟通 → 确认 → 预约成功） =====
   const a = d.ai || {}
   const ai = {
     turns: a.turns || 0,

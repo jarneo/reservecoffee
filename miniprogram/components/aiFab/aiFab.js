@@ -1,4 +1,4 @@
-// aiFab — 可拖动「AI预约」浮窗（首页 / 项目详情页常驻）
+// aiFab — 可拖动「AI咨询」浮窗（首页 / 项目详情页常驻）
 // 显隐由 aiEnabled 控制（来自 getHomepage / getProject 的 aiEnabled，全站不直读 config 集合）。
 // 点击（非拖动）进入独立路由页 pages/ai（可带 projectId，便于从详情页预选项目）。
 // 拖拽边界按【实测浮球宽高】收口（此前右界用固定 160 估算，浮球实际仅 ~85px 宽，

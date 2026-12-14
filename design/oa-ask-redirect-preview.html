@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>公众号提问 → 小程序 AI 咨询 · 引流原型</title>
+<style>
+  :root{
+    --ink:#1A1A1A; --ink-2:#555555; --ink-3:#999999; --line:#E7E7E7;
+    --fill:#F5F5F5; --fill-2:#FAFAFA; --brand:#7A5230; --green:#07C160; --oa:#EFEFF4;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; background:#EDEDED; color:var(--ink);
+    font-family:-apple-system,"PingFang SC","Helvetica Neue",Helvetica,sans-serif;
+    padding:26px 20px 40px;
+  }
+  .page-head{max-width:1100px;margin:0 auto 22px;}
+  .page-head h1{font-size:20px;font-weight:600;margin:0 0 8px;}
+  .page-head p{font-size:13px;color:var(--ink-2);line-height:1.7;margin:0;}
+  .stage{max-width:1100px;margin:0 auto;display:flex;gap:34px;flex-wrap:wrap;align-items:flex-start;}
+  .col{width:375px;}
+  .col-label{font-size:12px;color:var(--ink-2);margin:0 0 10px 4px;display:flex;align-items:center;gap:8px;}
+  .col-label b{font-size:13px;color:var(--ink);font-weight:600;}
+  .frame{
+    width:375px; height:720px; background:var(--fill-2); border-radius:32px;
+    box-shadow:0 16px 44px rgba(0,0,0,.16); border:1px solid #dcdcdc;
+    display:flex; flex-direction:column; overflow:hidden; position:relative;
+  }
+  .notch{height:26px;display:flex;align-items:center;justify-content:center;background:#fff;flex:0 0 auto;}
+  .notch span{width:110px;height:16px;background:#111;border-radius:0 0 12px 12px;}
+  .nav{height:48px;display:flex;align-items:center;gap:8px;padding:0 14px;border-bottom:1px solid var(--line);background:#fff;flex:0 0 auto;}
+  .nav .back{font-size:20px;width:24px;color:var(--ink);}
+  .nav .title{flex:1;font-size:16px;font-weight:600;text-align:center;}
+  .nav .more{width:24px;text-align:right;font-size:18px;color:var(--ink-2);}
+  .chat{flex:1;overflow-y:auto;padding:14px;background:var(--oa);}
+  .chat::-webkit-scrollbar{width:0;}
+  .avatar{width:34px;height:34px;border-radius:5px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;}
+  .avatar.oa{background:#2E7D6B;color:#fff;}
+  .avatar.me{background:#4A90D9;color:#fff;}
+  .row{display:flex;gap:9px;margin-bottom:16px;align-items:flex-start;}
+  .row.user{flex-direction:row-reverse;}
+  .bubble{max-width:72%;padding:10px 13px;font-size:14px;line-height:1.5;border-radius:5px;background:#fff;word-break:break-word;}
+  .row.user .bubble{background:#95EC69;}
+  .card{
+    width:250px;margin-left:43px;background:#fff;border-radius:8px;overflow:hidden;
+    border:1px solid #E0E0E0;cursor:pointer;transition:transform .12s, box-shadow .12s;
+  }
+  .card:hover{transform:translateY(-2px);box-shadow:0 8px 22px rgba(0,0,0,.12);}
+  .card img{width:100%;height:132px;object-fit:cover;display:block;background:#EFEFEF;}
+  .card .ct{padding:9px 11px 11px;}
+  .card .t{font-size:15px;font-weight:600;line-height:1.35;margin-bottom:5px;}
+  .card .d{font-size:12px;color:var(--ink-2);line-height:1.5;}
+  .card .tap{font-size:11px;color:var(--brand);margin-top:8px;border-top:1px dashed var(--line);padding-top:7px;}
+  .hint{
+    margin-left:43px;margin-top:8px;font-size:11px;color:var(--ink-3);line-height:1.6;
+  }
+  /* 小程序侧 */
+  .ai-nav{background:#fff;border-bottom:1px solid var(--line);}
+  .ai-nav .ai-tag{font-size:10px;color:var(--brand);border:1px solid var(--brand);border-radius:5px;padding:1px 5px;}
+  .ai-chat{background:var(--fill-2);}
+  .avatar.ai{background:var(--brand);color:#fff;font-size:13px;border-radius:50%;}
+  .avatar.ai-me{background:var(--ink);color:#fff;border-radius:50%;}
+  .bubble.ai{background:#fff;border:1px solid var(--line);border-bottom-left-radius:3px;border-radius:12px;}
+  .bubble.ai-me{background:var(--ink);color:#fff;border-radius:12px;}
+  .welcome{font-size:12px;color:var(--ink-3);line-height:1.6;margin-bottom:12px;text-align:center;}
+  .welcome b{color:var(--brand);}
+  .flow{display:flex;align-items:center;gap:8px;margin:14px auto 0;justify-content:center;}
+  .step{
+    font-size:12px;padding:8px 13px;border:1px solid var(--line);border-radius:8px;background:#fff;
+    cursor:pointer;user-select:none;
+  }
+  .step.on{border-color:var(--brand);color:var(--brand);background:#FBF7F2;}
+  .arrow{color:var(--ink-3);font-size:13px;}
+  .panel{max-width:1100px;margin:26px auto 0;background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px 20px;}
+  .panel h2{font-size:15px;font-weight:600;margin:0 0 12px;}
+  .variants{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;}
+  .variant{border:1px solid var(--line);border-radius:10px;padding:13px;cursor:pointer;transition:border-color .15s;}
+  .variant:hover{border-color:var(--brand);}
+  .variant.sel{border-color:var(--brand);background:#FBF7F2;}
+  .variant .tag{font-size:11px;color:var(--brand);margin-bottom:7px;}
+  .variant .vt{font-size:14px;font-weight:600;margin-bottom:5px;}
+  .variant .vd{font-size:12px;color:var(--ink-2);line-height:1.6;}
+  .kv{font-size:12px;color:var(--ink-2);line-height:1.9;margin-top:14px;border-top:1px dashed var(--line);padding-top:12px;}
+  .kv code{background:var(--fill);padding:2px 5px;border-radius:4px;font-size:11px;color:var(--brand);}
+  .note{font-size:12px;color:var(--ink-3);margin-top:10px;line-height:1.7;}
+  .btn{
+    display:inline-block;margin-top:14px;background:var(--brand);color:#fff;border:none;
+    border-radius:8px;padding:9px 16px;font-size:13px;cursor:pointer;
+  }
+  .btn.ghost{background:#fff;color:var(--brand);border:1px solid var(--brand);margin-left:8px;}
+</style>
+</head>
+<body>
+
+<div class="page-head">
+  <h1>公众号提问 → 小程序 AI 咨询 · 引流原型</h1>
+  <p>演示链路：顾客在公众号发一句话 → 公众号<strong>不跑 AI</strong>，0.x 秒回一张卡片 → 点卡片进小程序 AI 咨询页，问题原样带入并自动发出。点击右侧卡片或下方「演示跳转」可切换。</p>
+</div>
+
+<div class="stage">
+  <!-- 公众号 -->
+  <div class="col">
+    <div class="col-label"><b>① 公众号会话</b><span>被动回复 · 5 秒死线内</span></div>
+    <div class="frame">
+      <div class="notch"><span></span></div>
+      <div class="nav"><span class="back">‹</span><span class="title">二曜路8号咖啡和清酒</span><span class="more">···</span></div>
+      <div class="chat" id="oaChat">
+        <div class="row user"><div class="bubble">明天下午两点，两位法兰绒</div><div class="avatar me">我</div></div>
+        <div class="row"><div class="avatar oa">曜</div><div class="bubble" id="oaReply">收到您的问题啦～</div></div>
+        <div class="card" id="oaCard" onclick="jump()">
+          <img src="https://cloud1-d8g9mhgxm32d2eac6-1468614423.tcloudbaseapp.com/oa/card-qr.jpg" alt="品牌卡片">
+          <div class="ct">
+            <div class="t" id="cardTitle">点这里，小曜继续帮您安排</div>
+            <div class="d" id="cardDesc">您的问题已带到小程序，点击卡片可继续咨询。</div>
+            <div class="tap">点击卡片 · 进入小程序</div>
+          </div>
+        </div>
+        <div class="hint">↑ 卡片由公众号秒回（不调用 AI），点一下直达小程序 AI 咨询页</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 小程序 -->
+  <div class="col">
+    <div class="col-label"><b>② 小程序 AI 咨询页</b><span id="aiState">问题已带入，等待跳转…</span></div>
+    <div class="frame" id="aiFrame">
+      <div class="notch"><span></span></div>
+      <div class="nav ai-nav"><span class="back">‹</span><span class="title">AI 咨询</span><span class="ai-tag">小曜</span></div>
+      <div class="chat ai-chat" id="aiChat">
+        <div class="welcome">我是 <b>二曜路8号咖啡清酒</b> 的 AI 咨询助理小曜<br>店铺 / 菜单 / 预约 / 冲煮参数都能问我</div>
+        <div id="aiMsgs"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="panel">
+  <h2>卡片文案（点选即替换上方预览）</h2>
+  <div class="variants" id="variants">
+    <div class="variant sel" data-t="点这里，小曜继续帮您安排" data-d="您的问题已带到小程序，点击卡片可继续咨询。">
+      <div class="tag">版本 A · 直接（推荐）</div>
+      <div class="vt">点这里，小曜继续帮您安排</div>
+      <div class="vd">您的问题已带到小程序，点击卡片可继续咨询。</div>
+    </div>
+    <div class="variant" data-t="已收到，点卡片继续和小曜聊～" data-d="问题已帮您带过去啦，在小程序里接着说，约座、问菜单都方便。">
+      <div class="tag">版本 B · 亲切</div>
+      <div class="vt">已收到，点卡片继续和小曜聊～</div>
+      <div class="vd">问题已帮您带过去啦，在小程序里接着说，约座、问菜单都方便。</div>
+    </div>
+    <div class="variant" data-t="小曜在小程序等您 · 点击继续" data-d="为了更快帮您安排，请点卡片进入小程序完成咨询与预约。">
+      <div class="tag">版本 C · 正式</div>
+      <div class="vt">小曜在小程序等您 · 点击继续</div>
+      <div class="vd">为了更快帮您安排，请点卡片进入小程序完成咨询与预约。</div>
+    </div>
+  </div>
+  <div class="kv">
+    跳转参数：<code>pages/ai/ai?from=oa&mode=ask&ask=&lt;encodeURIComponent(原话)&gt;</code><br>
+    小程序侧：<code>onLoad(q) → q.ask 解码 → setData({draft}) → send()</code>；<code>mode=ask</code> 时照常 prefill 资料。<br>
+    成功回写：<code>source='oa'</code> + <code>aiLogId</code> 随卡片透传，公众号渠道漏斗不丢。
+  </div>
+  <div class="note">注：这是静态原型，不写入任何线上配置；实际卡片配图沿用现有带小程序码的品牌卡片。若你想看「只跳不回答问题」或「简单问题公众号直答」的分支，我可以再补一屏。</div>
+  <button class="btn" onclick="jump()">演示跳转</button>
+  <button class="btn ghost" onclick="reset()">重置</button>
+</div>
+
+<script>
+  var ASK = '明天下午两点，两位法兰绒';
+  var jumped = false;
+  function jump(){
+    if(jumped) return;
+    jumped = true;
+    document.getElementById('oaReply').innerHTML = '收到您的问题啦～<br><span style="color:#999;font-size:12px">已为您转到小程序，点下方卡片继续</span>';
+    document.getElementById('aiState').textContent = '已带入原话 · 自动发送';
+    var box = document.getElementById('aiMsgs');
+    box.innerHTML =
+      '<div class="row user"><div class="bubble ai-me">'+ASK+'</div><div class="avatar ai-me">我</div></div>' +
+      '<div class="row" id="typingRow"><div class="avatar ai">曜</div><div class="bubble ai"><span class="typing"><i></i><i></i><i></i></span></div></div>';
+    var frame = document.getElementById('aiFrame');
+    frame.flash = true;
+    setTimeout(function(){
+      var t = document.getElementById('typingRow');
+      if(t) t.innerHTML = '<div class="avatar ai">曜</div><div class="bubble ai">已为您查到可约时段：「法兰绒手冲咖啡预约」明天 13:30-15:00，2 人位。请确认预约信息～</div>';
+      var chat = document.getElementById('aiChat');
+      chat.scrollTop = chat.scrollHeight;
+    }, 1100);
+  }
+  function reset(){
+    jumped = false;
+    document.getElementById('oaReply').textContent = '收到您的问题啦～';
+    document.getElementById('aiState').textContent = '问题已带入，等待跳转…';
+    document.getElementById('aiMsgs').innerHTML = '';
+  }
+  document.getElementById('variants').addEventListener('click', function(e){
+    var v = e.target.closest('.variant');
+    if(!v) return;
+    document.querySelectorAll('.variant').forEach(function(x){x.classList.remove('sel')});
+    v.classList.add('sel');
+    document.getElementById('cardTitle').textContent = v.dataset.t;
+    document.getElementById('cardDesc').textContent = v.dataset.d;
+  });
+</script>
+</body>
+</html>

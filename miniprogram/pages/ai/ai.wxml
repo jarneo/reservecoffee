@@ -43,7 +43,7 @@
   <!-- 「贴底」以外的状态给一个回到底部的入口：既然不强制打断，就必须留一条一键回去的路 -->
   <view wx:if="{{showJump}}" class="jump" bindtap="jumpBottom">{{hasNew ? '新消息 ↓' : '回到最新 ↓'}}</view>
 
-  <!-- 快捷短语（仅在尚未进入确认/降级时展示）：来自后台「AI 预约 · 快捷短语」，点一下即发送 item.text -->
+  <!-- 快捷短语（仅在尚未进入确认/降级时展示）：来自后台「AI 咨询 · 快捷短语」，点一下即发送 item.text -->
   <view class="chips" wx:if="{{!intent && !downgraded && quickReplies.length}}">
     <view wx:for="{{quickReplies}}" wx:key="_i" class="chip" bindtap="quick" data-q="{{item.text}}">{{item.label}}</view>
   </view>

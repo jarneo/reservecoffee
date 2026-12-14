@@ -26,7 +26,7 @@ function missingProfile(p) {
 //    onLoad 第一行 setData 就抛 ReferenceError 中断，后面的 loadConfig / initVoice /
 //    checkProfile / applyOaCard 全都从未执行过。真机表现就是"开场白只出现一次、快捷短语和
 //    资料弹层都不工作"。补上定义后这几条链路才真正跑起来。）
-const DEFAULT_GREETING = '我是二曜路8号咖啡清酒的AI预约助理小曜。任何关于店铺预约、菜单、价格等问题都可以直接问我哦。如果您要预约，试着说"明天两点，2位，深烘法兰绒咖啡"；如果您要咨询店铺的其他问题，也可以直接问我哦。'
+const DEFAULT_GREETING = '我是二曜路8号咖啡清酒的AI咨询助理小曜。店铺、菜单、预约、冲煮参数都能问我～买过我们家豆子的顾客，想知道某支豆怎么冲、水温多少、出液多少，也直接说豆名问我就行。要预约的话，说"明天两点，2位，深烘法兰绒咖啡"也可以。'
 
 // 「新的一次进入」判定阈值：距上次交互超过这么久，再进页面就重新开场（发一条新的开场白）
 const GREET_IDLE_MS = 5 * 60 * 1000
@@ -45,6 +45,7 @@ const RESCROLL_DELAY_MS = 320
 
 // 快捷短语兜底：后台未配置 / 拉取失败时使用（与云端 getAiConfig 的 DEFAULT_QUICK 保持一致）
 const DEFAULT_QUICK = [
+  { label: '冲煮参数', text: '二曜混合怎么冲？给我冲煮参数' },
   { label: '明天·法兰绒', text: '明天两点，两人，法兰绒深烘' },
   { label: '清酒品鉴', text: '清酒品鉴怎么约？' },
   { label: '到店引导', text: '你们家怎么走？营业到几点？' }
@@ -79,7 +80,7 @@ Page({
     // 隐私授权（录音属隐私接口，须先让用户同意《用户隐私保护指引》）
     showPrivacy: false,
     privacyName: '《用户隐私保护指引》',
-    // 快捷短语（输入框上方）：后台「AI 预约 · 快捷短语」可配置，点一下即发送 item.text
+    // 快捷短语（输入框上方）：后台「AI 咨询 · 快捷短语」可配置，点一下即发送 item.text
     quickReplies: DEFAULT_QUICK.map((x, i) => ({ _i: i, label: x.label, text: x.text })),
     // ===== 资料补全层 =====
     // 进入 AI 页就主动要一次「称呼 + 手机号」；点确认时若仍缺失，再要一次。
@@ -95,6 +96,8 @@ Page({
     const pid = (q && q.projectId) || ''
     this.projectId = pid
     // 滚动状态（实例变量，不进 data，避免无谓渲染）
+    // 会话 ID：本次进入 AI 页生成一次，随每轮对话透传，供 aiLogs 按会话串联
+    this._sessionId = (q && q.sid) || (Date.now().toString(36) + Math.random().toString(36).slice(2, 8))
     this._scrollTop = 0
     this._scrollH = 0
     this._viewH = 0
@@ -110,17 +113,76 @@ Page({
     this.setData({ messages: [{ id: mkId(), role: 'assistant', content: this._greeting }] }, () => this.scrollBottom(true))
     this.loadConfig()
     this.initVoice()
-    // 公众号卡片落地现在走常规确认页（pages/confirm/confirm），会带 from=oa；
-    // 该分支自带资料表单，不必再弹本层（applyOaCard 内部已预填）。
-    if (!q || q.from !== 'oa') this.checkProfile()
-    this.applyOaCard(q)
+    // 来源识别（2026-12-14）：
+    //   · mode=ask → 公众号引流：顾客原话随卡片带进来，要自动开聊且照常预填资料
+    //   · from=oa 且无 mode → 公众号确认卡：走 pages/confirm/confirm 的资料表单，不必再弹本层
+    this._oaHook = 'onLoad'
+    this.handleQuery(q)
+  },
+
+  // ===== 公众号入口参数处理（onLoad 冷启动 + onShow 热启动都要跑）=====
+  // 微信从公众号 a 标签进小程序：冷启动走 onLoad(options)，热启动（小程序已在后台）只走
+  // onShow(options) 且**不触发 onLoad**。原话接收若只写 onLoad，热启动就会丢参数（真机两次实测
+  // 能跳转但原话没带过去，高度怀疑是热启动）。故两条生命周期都处理，并用 _oaAskDone 防重复发送。
+  handleQuery(q) {
+    const isAsk = !!(q && q.from === 'oa' && q.mode === 'ask')
+    // 诊断：把收到的参数摘要上报（onLoad/onShow + from/mode/有无ask），一次定位参数到底有没有传进来
+    this.track('ai_card_click', {
+      channel: 'oa',
+      dropReason: 'hook=' + (this._oaHook || 'init') + ' from=' + ((q && q.from) || '-') +
+        ' mode=' + ((q && q.mode) || '-') + ' ask=' + (q && q.ask ? 'Y' : 'N')
+    })
+    if (!isAsk) {
+      if (!q || q.from !== 'oa') this.checkProfile()
+      this.applyOaCard(q)
+      return
+    }
+    this.fromOaAsk = true
+    this.checkProfile()
+    if (this._oaAskDone) return   // onLoad 已发过，onShow 不重复
+    this._oaAskDone = true
+    this.applyOaAsk(q)
+  },
+
+  // ===== 公众号引流：把顾客在公众号里说的话原样带进对话并自动发出 =====
+  // 为什么自动发：顾客在点卡片前已经问过一次，进小程序如果还要重打一遍等于白跳一趟。
+  // 安全：ask 由云端 encodeURIComponent 生成，这里 decode；只取前 80 字与云端截断一致。
+  applyOaAsk(q) {
+    let ask = ''
+    try { ask = decodeURIComponent(q.ask || '') } catch (e) { ask = q.ask || '' }
+    ask = String(ask).trim().slice(0, 80)
+    if (!ask) return
+    this.track('ai_card_click', { channel: 'oa', sessionId: q.sid || '' })
+    this.setData({ draft: ask }, () => this.send())
+  },
+
+  // AI 漏斗埋点：fire-and-forget，失败静默，绝不影响对话主流程
+  track(type, extra) {
+    try {
+      const e = extra || {}
+      call('trackEvent', {
+        type,
+        channel: e.channel || (this.fromOaAsk ? 'oa' : 'mp'),
+        logId: this._aiLogId || '',
+        sessionId: e.sessionId || this._sessionId || '',
+        dropReason: e.dropReason || ''
+      }).catch(() => {})
+    } catch (err) { /* ignore */ }
   },
 
   // ===== 每次进入都默认发一条开场白 =====
   // 为什么不能只写在 onLoad：onLoad 只在「新建页面实例」时跑一次。小程序切后台再回来、
   // 或从别的页面返回时，页面实例还在栈里 ⇒ onLoad 不再执行 ⇒ 开场白只在"第一次进入"出现。
   // onShow 则是每次页面可见都触发，把它放这里才是"每次进入都有一条"。
-  onShow() { this.ensureGreeting(); this.measureView() },
+  onShow(options) {
+    this.ensureGreeting()
+    this.measureView()
+    // 热启动（小程序在后台被公众号链接重新唤起）只走 onShow，参数在这里才有效
+    if (options && options.from === 'oa' && options.mode === 'ask') {
+      this._oaHook = 'onShow'
+      this.handleQuery(options)
+    }
+  },
 
   // 可视高度：贴底判定要用（scroll 事件只给 scrollTop / scrollHeight，不给容器高度，只能量一次）
   onReady() { this.measureView() },
@@ -676,7 +738,10 @@ Page({
       const res = await call('aiReserve', {
         messages: msgs.map(m => ({ role: m.role, content: m.content })),
         projectId: this.projectId,
-        nickname: this.data.profile.name
+        nickname: this.data.profile.name,
+        // 公众号引流来源：云端据此把 aiLogs.channel 记为 'oa'，保住公众号 → 预约漏斗
+        from: this.fromOaAsk ? 'oa' : '',
+        sessionId: this._sessionId
       })
       this.handleResult(res)
     } catch (e) {
@@ -724,6 +789,7 @@ Page({
   },
 
   cancelConfirm() {
+    this.track('ai_drop', { dropReason: 'cancel_confirm' })
     this.setData({ intent: '', confirmation: null })
     this.setData({
       messages: this.data.messages.concat([{ id: mkId(), role: 'assistant', content: '好的，已取消本次确认。您还想约什么？' }])
@@ -791,10 +857,11 @@ Page({
       // 只能靠卡片透传过来的 log id 精确回写，否则漏斗第三层恒为 0。
       const payload = {
         projectId: c.projectId, date: c.date, sessionId: c.sessionId, name, partySize: c.partySize,
-        source: this.fromOa ? 'oa' : 'ai', aiLogId: this._aiLogId || ''
+        source: (this.fromOa || this.fromOaAsk) ? 'oa' : 'ai', aiLogId: this._aiLogId || ''
       }
       if (phone) payload.phone = phone
       const r = await call('createReservation', { ...payload, subscribed: subs })
+      this.track('ai_submit', { channel: (this.fromOa || this.fromOaAsk) ? 'oa' : 'mp' })
       wx.hideLoading()
       const needReview = r && r.review === 'pending'
       this.setData({

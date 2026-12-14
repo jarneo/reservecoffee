@@ -53,6 +53,11 @@ const AI_BUDGET_MS = 4000
 // 命中容器内缓存时是 0 网络往返；首次生成实测 600~1000ms。给 800ms 上限，
 // 最坏 4000 + 800 = 4.8s 仍在死线内；被砍掉就回落成文本 + 菜单引导（与旧行为一致，不会更差）。
 const LINK_TIMEOUT_MS = 800
+// 引流卡片专用超时（2026-12-14 16:02 实测修复）：引流路径**不调 AI**，独占微信 5 秒死线，
+// 不像旧路径要在 AI_BUDGET_MS(4s) 之后再挤 LINK_TIMEOUT_MS(0.8s)。冷启动叠加首次换 token
+// 时 800ms 不够（实测那次 URL Link 超时 → 回落文本兜底，顾客只看到菜单引导、无卡片），
+// 而链接本体命中缓存仅 309ms。给 3500ms 上限，最坏冷启动 0.7s + 3.5s ≈ 4.2s 仍在死线内。
+const ASK_LINK_TIMEOUT_MS = 3500
 
 // 卡片配图 —— 必须公网可访问的 https 图。可用环境变量覆盖。
 // ⭐ 默认图已**烘焙进小程序码**（二曜路8号品牌卡片 + 右下角小程序码），所以确认卡片本身就带二维码，
@@ -292,6 +297,77 @@ function confirmLine(c) {
 }
 
 const OA_GUIDE = '\n\n👉 点击公众号底部菜单「法兰绒预约」即可进入小程序完成预约。'
+
+// ===== 文字链引流（2026-12-14 23:26 新增，实测中）=====
+// 公众号被动回复 5s 死线 + AI 11s 无法调和；卡片方案生成链接 1.3s 仍触发微信重发。
+// 正解：回一条**文本消息**，内嵌微信官方支持的 a 标签小程序文字链——
+//   零 API 调用 / 纯字符串拼装 → 0.1s 秒回，远低于死线，微信一次送达不重发。
+//   data-miniprogram-appid 指向已与公众号绑定的小程序；path 带 from=oa&mode=ask&ask=<原话>，
+//   点击直接在微信内唤起小程序 AI 咨询页并自动带出原话。低版本客户端回落 href。
+// 开关：config.ai.oaMode === 'textlink' 时启用（默认关，不影响现有流程）。
+const OA_MINI_APPID = process.env.MP_MINI_APPID || 'wxb97578ed89c6e2c7'
+const OA_TEXTLINK_PRE = '您的问题已带到小程序，'
+const OA_TEXTLINK_LABEL = '点这里，小曜继续帮您安排'
+const OA_TEXTLINK_POST = '。点开后问题会自动带过去，直接接着聊、可完成预约。'
+
+function textLinkReply(from, to, content, msgId, t0) {
+  const safeAsk = String(content || '').slice(0, OA_ASK_MAX_LEN)
+  const path = 'pages/ai/ai?from=oa&mode=ask&ask=' + encodeURIComponent(safeAsk)
+  // 微信官方格式：href 为低版本兜底（随便一个合法 https），data-miniprogram-* 负责拉起小程序
+  // ⚠️ 2026-12-14 23:30 修复：CDATA 里的 & 是字面量，绝不能转义成 &amp;。
+  // 转义后微信把参数名解析成「amp;mode / amp;ask」→ 能跳转但 mode/ask 全丢（真机实测原话没带过去）。
+  const anchor = '<a href="https://mp.weixin.qq.com/" data-miniprogram-appid="' + OA_MINI_APPID +
+    '" data-miniprogram-path="' + path + '">' + OA_TEXTLINK_LABEL + '</a>'
+  const text = OA_TEXTLINK_PRE + anchor + OA_TEXTLINK_POST
+  saveTurn(from, 'assistant', OA_TEXTLINK_PRE + OA_TEXTLINK_LABEL + OA_TEXTLINK_POST + '（原话：' + safeAsk + '）', msgId).catch(() => {})
+  markReplied(from, OA_TEXTLINK_PRE + OA_TEXTLINK_LABEL + OA_TEXTLINK_POST, msgId, t0).catch(() => {})
+  console.log('[mpChatHttp] 文字链回复耗时=' + (Date.now() - t0) + 'ms 形态=文字链')
+  return R(xmlText(from, to, text), 'text/xml; charset=utf-8')
+}
+
+// ===== 引流卡片：公众号不跑 AI，把顾客原话带进小程序 AI 咨询页 =====
+// 为什么这样改（2026-12-14）：公众号被动回复有 5 秒死线，而 AI 调用（hy4-flash，~7700 tokens）
+//   实测 11 秒，微信重发 3 次仍全部超时 ⇒ 顾客看不到任何回复。改为「公众号只回一张卡片」：
+//   不做 NLU、不调模型，只生成 URL Link 把用户原话带过去，0.x~1 秒即可返回，从根本上避开死线。
+// 归因：query 带 from=oa&mode=ask&ask=<encodeURIComponent(原话)>；小程序据此自动开聊，
+//   下单时 source='oa'，公众号 → 预约的漏斗不断。
+const OA_ASK_TITLE = '点这里，小曜继续帮您安排'
+const OA_ASK_DESC = '您的问题已带到小程序，点击卡片可继续咨询。'
+const OA_ASK_MAX_LEN = 80   // URL query 长度保护：中文 encodeURIComponent 会膨胀 3 倍
+
+async function askRedirectCard(from, to, content, msgId, t0) {
+  const safeAsk = String(content || '').slice(0, OA_ASK_MAX_LEN)
+  const query = 'from=oa&mode=ask&ask=' + encodeURIComponent(safeAsk)
+  let link = ''
+  let linkTimer = null
+  try {
+    link = await Promise.race([
+      generateUrlLinkCached('pages/ai/ai', query),
+      new Promise((_, rej) => { linkTimer = setTimeout(() => rej(new Error('URL Link 生成超时 ' + ASK_LINK_TIMEOUT_MS + 'ms')), ASK_LINK_TIMEOUT_MS) })
+    ])
+  } catch (e) {
+    console.warn('[mpChatHttp] 引流卡片 URL Link 失败：', e && (e.message || e))
+  } finally {
+    if (linkTimer) clearTimeout(linkTimer)
+  }
+  // oaChat 落一条 assistant 记录（不调 AI），保证 MsgId 去重与会话可追溯
+  await saveTurn(from, 'assistant', OA_ASK_DESC + '（原话：' + safeAsk + '）', msgId)
+  if (link) {
+    await markReplied(from, OA_ASK_DESC, msgId, t0)
+    console.log('[mpChatHttp] 引流卡片耗时=' + (Date.now() - t0) + 'ms 形态=卡片')
+    return R(xmlNews(from, to, {
+      title: OA_ASK_TITLE,
+      desc: OA_ASK_DESC,
+      pic: OA_CARD_PIC,
+      url: link
+    }), 'text/xml; charset=utf-8')
+  }
+  // 兜底：链接生成失败也要秒回一条带菜单引导的文本，绝不让顾客等不到回复
+  const text = OA_ASK_DESC + OA_GUIDE
+  await markReplied(from, text, msgId, t0)
+  console.log('[mpChatHttp] 引流卡片耗时=' + (Date.now() - t0) + 'ms 形态=文本兜底')
+  return R(xmlText(from, to, text), 'text/xml; charset=utf-8')
+}
 
 // ===== 二维码能力 =====
 // 为什么不做「独立的图片消息」：被动回复的 image 消息必须带 MediaId，而 MediaId 只能由公众号素材接口
@@ -548,6 +624,15 @@ exports.main = async (event) => {
   const messages = (last && last.role === 'user' && last.content === content)
     ? history
     : history.concat([{ role: 'user', content }])
+
+  // ===== 引流模式（默认开）：公众号不跑 AI，回卡片把原话带进小程序 AI 咨询页 =====
+  // 关闭方式：config.ai.oaRedirect=false（无需改代码、无需重部署，便于 A/B 或回滚）。
+  // 保留旧「公众号内跑 AI」逻辑在其后，配置一关即恢复。
+  const oaMode = (aiCfg && aiCfg.data && aiCfg.data.oaMode) || ''
+  const redirectOff = !!(aiCfg && aiCfg.data && aiCfg.data.oaRedirect === false)
+  // 文字链模式优先：零网络往返秒回，config.ai.oaMode==='textlink' 开启（A/B 可随时切回卡片或 AI）
+  if (oaMode === 'textlink') return textLinkReply(from, to, content, msgId, t0)
+  if (!redirectOff) return askRedirectCard(from, to, content, msgId, t0)
 
   let out
   try {

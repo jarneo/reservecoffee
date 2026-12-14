@@ -11,7 +11,7 @@
 const { ok, fail, wxCtx } = require('./lib')
 const { runChat } = require('./aiCore')
 
-exports.main = async (event) => {
+exports.main = async (event, context) => {
   const ctx = wxCtx() || {}
   const OPENID = ctx.OPENID
   if (!OPENID) return fail('无法识别用户身份')
@@ -19,11 +19,16 @@ exports.main = async (event) => {
   try {
     const out = await runChat({
       openid: OPENID,
-      channel: 'mp',                 // 小程序渠道（与 'oa' 公众号区分，供数据分析占比）
+      channel: 'mp',                 // 运行渠道恒为小程序（额度/身份/资料预填按此走）
+      attribution: event.from === 'oa' ? 'oa' : '', // 日志归因：公众号引流来的对话仍记入 oa 渠道漏斗
+      sessionId: String((event && event.sessionId) || '').slice(0, 100),
       unionid: ctx.UNIONID || '',    // 开放平台 unionid：与公众号端同一人可关联
       messages: event.messages,
       projectId: event.projectId,
-      nickname: event.nickname
+      nickname: event.nickname,
+      // 成长计划额度只认小程序来源：把入口 event/context 透传给 AI 核心建用户身份实例
+      event,
+      context
     })
     return ok(out)
   } catch (e) {

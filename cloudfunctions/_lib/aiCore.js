@@ -1,4 +1,4 @@
-// aiCore.js — AI 预约助理「对话核心」（小程序端 aiReserve 与公众号端 mpChat 共用）
+// aiCore.js — AI 咨询助理「对话核心」（小程序端 aiReserve 与公众号端 mpChat 共用；咨询为主，预约能力保留）
 //
 // 为什么抽出来：公众号要复用同一套 NLU / 可用性校验 / 知识库，但两端的身份来源不同
 //   · 小程序端：openid = 小程序 openid（来自 wx-server-sdk 的 WXContext）
@@ -92,10 +92,18 @@ async function loadAvailabilityCached() {
 
 // ===== 2) System Prompt 构造 =====
 // channelExtra：渠道相关的补充规则（公众号端会额外注入「引导进小程序」的话术要求）
-function buildSystemPrompt(availability, channelExtra) {
+// 冲煮参数占 brew.md 数千 tokens，而绝大多数对话与冲煮无关。
+// 只在顾客本轮或最近一轮明确问到冲煮时才注入，避免每轮都把 prompt 撑到 ~7700 tokens（实测 11s，公众号 5s 死线必挂）。
+function wantsBrew(messages) {
+  const recent = (Array.isArray(messages) ? messages : []).slice(-2)
+  const text = recent.filter(m => m && m.role === 'user').map(m => String(m.content || '')).join(' ')
+  return /冲煮|怎么冲|水温|研磨|粉水|出液|滴滤|手冲参数|口感|萃取|豆.*怎么冲|研磨度|多少毫升/.test(text)
+}
+
+function buildSystemPrompt(availability, channelExtra, withBrew) {
   return [
-    '你是「二曜路8号咖啡和清酒」小程序的 AI 预约助理，人设是一位温和、懂行、说话简洁的店员。',
-    '你的职责：介绍店铺、解答预约疑问、引导到店、帮助顾客完成预约。',
+    '你是「二曜路8号咖啡和清酒」小程序的 AI 咨询助理小曜，人设是一位温和、懂行、说话简洁的店员。',
+    '你的职责：解答店铺、菜单、冲煮参数、预约等咨询；以咨询为主，顾客明确表达预约意向时再帮助完成预约。',
     '',
     '【硬性规则】',
     '1. 绝不臆造项目、场次、日期或项目ID；一切以下方「当前可约情况」为准。',
@@ -112,6 +120,7 @@ function buildSystemPrompt(availability, channelExtra) {
     '12. 顾客用相对日期说法（今天/明天/后天/大后天/周六等）时，slots.date 必须原样填相对说法，**禁止自己换算成具体日期** —— 日历换算由系统完成（系统时间见下方【当前时间】）。只有顾客亲口说出具体日期时才填 YYYY-MM-DD。',
     '13. 历史对话里若出现过与【当前时间】不一致的日期（包括你自己之前说的），一律以【当前时间】为准作废旧说法，不要顺着历史继续算。',
     '14. 预约必填资料（重要）：预约必须留「称呼（昵称）」与「手机号」，**两项缺一不可**。顾客问"可以不留昵称吗 / 不留手机号能约吗 / 不想填手机号"时，**必须明确回答不可以**，并按这个口径说明：「称呼和手机号是预约的必填项，缺一项就没法下单。手机号**只会用于本次预约的通知**（到店提醒、时间变动等），您不用担心。」同时告诉他最快的填法：称呼点输入框可用微信昵称一键填入，手机号点「获取手机号」一键授权填入，两项也都支持手工填写。顾客**坚持不留手机号**时，请他联系店铺 vx / 电话 ' + SHOP_CONTACT + ' 由店员人工协助安排，不要说"可以不填"。',
+    '15. 冲煮参数咨询（重要）：顾客问「怎么冲 / 冲煮参数 / 水温 / 研磨 / 粉水比 / 出液量 / 时间 / 某支豆怎么冲」时，若下方提供了【冲煮参数】则按其原样回答；若标注「未在本轮提供」，请回复「这个我去查一下准确参数，或者您直接问小曜冲煮参数」，**绝不凭记忆编造数字**。intent 用 "chat"，**不要抽 slots、不要追问人数或日期、不要转成预约**。知识库没有的豆子，说明「这款豆子的参数我们没有收录，以当日豆单和店员建议为准」。回答完可自然补一句「想现场学可以约法兰绒研习社」。顾客同时在预约又问参数时，预约优先（intent 用 "book"），把参数简要放在 reply 末尾，不能因此丢掉确认卡或追问。',
     '',
     '【当前时间（北京时间，以此为准）】',
     `今天是 ${ymdBj()} 星期${WD_CN[bjNow().getUTCDay()]}，现在是 ${String(bjNow().getUTCHours()).padStart(2, '0')}:${String(bjNow().getUTCMinutes()).padStart(2, '0')}。`,
@@ -124,7 +133,7 @@ function buildSystemPrompt(availability, channelExtra) {
     '{"intent":"chat","reply":"<对顾客的友好回答，纯中文>"}',
     '{"intent":"book","reply":"<确认/追问用语>","slots":{"projectId":"<从可约情况取项目ID，不知道则留空>","projectName":"<项目名，不知道则留空>","date":"<YYYY-MM-DD，或 今天/当天/明日/周六 等相对表达，不知道则留空>","time":"<HH:mm 或 下午两点 等，不知道则留空>","partySize":<人数数字，不知道则留空>}}',
     '— 当顾客在预约 / 提供预约信息 / 问"能不能约"时，intent 用 "book" 并尽量填满 slots。',
-    '— 当顾客只是聊天、问店铺/菜单/政策时，intent 用 "chat"。',
+    '— 当顾客咨询店铺/菜单/冲煮参数/政策时，intent 用 "chat"；问冲煮参数时不要抽 slots、不要追问预约信息。',
     '— 信息不全时，intent 仍用 "book"，reply 写明还缺什么（如"请问几位？""想约哪一天？"）。',
     '',
     '【时段间隙处理】',
@@ -143,23 +152,44 @@ function buildSystemPrompt(availability, channelExtra) {
     '【品牌故事】',
     KB.story || '(品牌故事未配置)',
     '',
+    // 按需注入：仅顾客问到冲煮时附上，避免每轮都背负数千 tokens
+    ...(withBrew ? [
+      '【冲煮参数（顾客问冲煮 / 水温 / 研磨 / 粉水比 / 出液量 / 时长时用；只按此处回答，不得编造）】',
+      KB.brew || '(冲煮参数未配置)',
+      ''
+    ] : ['【冲煮参数】未在本轮提供：顾客若问具体参数，请回复「这个我去查一下准确参数，或者您直接问小曜冲煮参数」，不要凭记忆编造数字。', '']),
     '【当前可约情况（实时，以此为准）】',
     availability || '(暂无可用性数据)'
   ].join('\n')
 }
 
 // ===== 3) 调用 CloudBase AI =====
-// 【2026-09-21 运行时实测（探针 aiProbe，同一环境同一依赖）】
-//   ✔ wx-server-sdk(4.0.2):cloud.ai() + provider=hunyuan-exp + model=hunyuan-turbos-latest → ok
+// 【2026-12-14 迁移】旧 provider=hunyuan-exp / model=hunyuan-turbos-latest 已下线：
+//   统一改为 provider=cloudbase / model=hy4-flash（成长计划 Token 可抵扣的四个模型之一）。
 //   ✘ @cloudbase/node-sdk:app.ai() + 任意 provider → HTTP 404（本环境不可用，勿走）
 // provider / model 可用环境变量 AI_PROVIDER / AI_MODEL 覆盖。
-async function callAI(messages) {
-  const provider = process.env.AI_PROVIDER || 'hunyuan-exp'
-  const model = process.env.AI_MODEL || 'hunyuan-turbos-latest'
+// 【成长计划额度来源】2026-11-24 起只有小程序来源才消耗 10 亿 Token 资源包。
+//   小程序入口必须把入口 event/context 传给 createNewInstance({user})，以用户身份发请求；
+//   公众号入口（mpChat / mpChatHttp）没有小程序用户凭证，保持管理员实例，不传 userCtx。
+async function callAI(messages, userCtx) {
+  const provider = process.env.AI_PROVIDER || 'cloudbase'
+  const model = process.env.AI_MODEL || 'hy4-flash'
   const cloud = require('wx-server-sdk')
   let ai = null
-  if (typeof cloud.ai === 'function') ai = cloud.ai()
-  else if (cloud.extend && cloud.extend.AI) ai = cloud.extend.AI
+  if (userCtx && userCtx.event && userCtx.context && typeof cloud.createNewInstance === 'function') {
+    try {
+      const userCloud = cloud.createNewInstance({
+        env: cloud.DYNAMIC_CURRENT_ENV,
+        user: { event: userCtx.event, context: userCtx.context }
+      })
+      if (userCloud && typeof userCloud.ai === 'function') ai = userCloud.ai()
+    } catch (e) {
+      // 取不到用户 token 时官方不回退管理员凭证：这里显式降级，保证顾客仍能对话
+      console.warn('[aiCore] createNewInstance(user) 失败，回落管理员实例：', e && (e.message || e))
+    }
+  }
+  if (!ai && typeof cloud.ai === 'function') ai = cloud.ai()
+  else if (!ai && cloud.extend && cloud.extend.AI) ai = cloud.extend.AI
   if (!ai) throw new Error('当前 wx-server-sdk 无 cloud.ai() 入口，请确认依赖版本 ≥3.0.5-beta.1')
 
   const m = ai.createModel(provider)
@@ -471,7 +501,7 @@ async function loadProfile(openid, channel, unionid) {
 // ===== 7) 对话日志落库（aiLogs）=====
 // channel：'mp'（小程序）/ 'oa'（公众号），供数据分析做渠道区分与占比。
 // ⚠️ CloudBase 不会自动创建集合：aiLogs 缺失时 add 会失败 —— 保留 warn，禁止静默吞。
-async function logTurn({ openid, channel, unionid, nickname, input, intent, reply, slots, model, usage, ms }) {
+async function logTurn({ openid, channel, unionid, nickname, input, intent, reply, slots, model, usage, ms, sourceChannel, sessionId }) {
   try {
     const u = usage || {}
     const pt = (u.prompt_tokens != null) ? u.prompt_tokens : (u.promptTokens != null ? u.promptTokens : null)
@@ -483,7 +513,9 @@ async function logTurn({ openid, channel, unionid, nickname, input, intent, repl
     const r = await db.collection('aiLogs').add({
       data: {
         openid: openid || '',
-        channel: channel || 'mp',      // mp=小程序 / oa=公众号（历史数据无此字段，统计时按 mp 归口）
+        channel: (sourceChannel === 'oa' ? 'oa' : (channel || 'mp')), // mp=小程序 / oa=公众号；sourceChannel 仅改日志归因，不改额度/身份
+        sourceChannel: sourceChannel || '',   // 引流来源留存，便于复核归因是否与 channel 一致
+        sessionId: sessionId || '',           // 会话串联：前端生成并随每轮透传，用于漏斗按会话去重
         unionid: unionid || '',
         nickname: nickname || '',
         input: input || '',
@@ -507,7 +539,8 @@ async function logTurn({ openid, channel, unionid, nickname, input, intent, repl
 }
 
 // ===== 8) 统一入口 =====
-// 入参：{ openid, channel:'mp'|'oa', unionid, messages, projectId, nickname, channelExtra }
+// 入参：{ openid, channel:'mp'|'oa', unionid, messages, projectId, nickname, channelExtra, event, context }
+//   event/context（小程序入口必传）：用于 createNewInstance({user}) 以用户身份调用，走成长计划免费额度
 // 出参：{ intent:'chat'|'ask'|'confirm', reply, notice?, confirmation?, profile?, logId?, limited? }
 //   limited===true 表示命中每日轮次上限（此时不会调用 AI、不落 aiLogs）
 async function runChat(opts) {
@@ -522,7 +555,7 @@ async function runChat(opts) {
   const ctxProjectId = o.projectId || ''
   const lastUser = [...messages].reverse().find(m => m.role === 'user')
   const input = lastUser ? lastUser.content : ''
-  const model = (process.env.AI_PROVIDER || 'hunyuan-exp') + '/' + (process.env.AI_MODEL || 'hunyuan-turbos-latest')
+  const model = (process.env.AI_PROVIDER || 'cloudbase') + '/' + (process.env.AI_MODEL || 'hy4-flash')
 
   // ① 每日轮次配额（后台 config.ai 配置；0 = 不限）
   // ② 可用性摘要与配额检查之间没有依赖 → 并发启动，压缩首字延迟（公众号被动回复仅 5 秒预算）
@@ -541,7 +574,7 @@ async function runChat(opts) {
   await incrAiQuota(openid, channel)
 
   const availability = await availP
-  const sys = buildSystemPrompt(availability, o.channelExtra)
+  const sys = buildSystemPrompt(availability, o.channelExtra, wantsBrew(messages))
   // 【时间校准锚点 · 2026-09-23】为什么 system prompt 里已有时间还要再注入一条：
   //   弱模型会信任「自己过去说过的话」胜过 system prompt。旧线程里若说过错误日期
   //   （双重平移时期的"系统时间是 09-24"），错误会随历史自我延续 —— 每轮把错误写回
@@ -565,9 +598,11 @@ async function runChat(opts) {
     full = [{ role: 'system', content: sys }, anchorMsg]
   }
 
+  // 仅小程序渠道带用户身份；公众号来源没有小程序用户凭证，强传会 INVALID_PARAM
+  const userCtx = channel === 'mp' && o.event && o.context ? { event: o.event, context: o.context } : null
   let aiRes
   try {
-    aiRes = await callAI(full)
+    aiRes = await callAI(full, userCtx)
   } catch (e) {
     // AI 不可用：不落日志（避免污染漏斗），交由调用方降级
     throw e
@@ -605,7 +640,11 @@ async function runChat(opts) {
   const logId = await logTurn({
     openid, channel, unionid, nickname: o.nickname, input,
     intent: out.intent, reply: out.reply,
-    slots: parsed && parsed.slots, model, usage, ms: Date.now() - t0
+    slots: parsed && parsed.slots, model, usage, ms: Date.now() - t0,
+    // 归因与运行上下文分离：公众号引流到小程序时 channel 仍是 'mp'（额度/身份/资料预填都按小程序走），
+    // 但日志记 sourceChannel='oa'，让「公众号 → 预约」漏斗不断。不这么做会把成长计划额度与 unionid 关联一起带偏。
+    sourceChannel: o.attribution || '',
+    sessionId: o.sessionId || ''
   }).catch(() => '')
   if (logId) out.logId = logId
   return out
@@ -614,6 +653,6 @@ async function runChat(opts) {
 module.exports = {
   runChat, loadAvailability, loadAvailabilityCached, resolveBooking, logTurn, loadProfile,
   // 供诊断命令（mpChatHttp 的 #date）与测试复用：日期/人数解析是踩过坑的地方，需要可外部验证
-  ymdBj, addDaysBj, parseDate, parseTime, parsePartySize, buildSystemPrompt,
+  ymdBj, addDaysBj, parseDate, parseTime, parsePartySize, buildSystemPrompt, wantsBrew,
   FILL_REQUIRED_NOTE
 }

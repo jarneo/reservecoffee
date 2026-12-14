@@ -1,5 +1,5 @@
 {
-  "navigationBarTitleText": "AI小曜预约助理",
+  "navigationBarTitleText": "AI小曜咨询助理",
   "usingComponents": {
     "path-bar": "/components/pathBar/pathBar"
   }
