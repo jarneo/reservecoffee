@@ -19,6 +19,13 @@
 /* AI 业务提示（如「指定日期无场次」）：红色加粗，与普通回答区分 */
 .bubble.notice { background:#fdecea; border:1rpx solid #f5b7b1; color:#c0392b; font-weight:600; }
 
+/* AI 思考中气泡：弱化文字 + 三个点依次呼吸，避免 5–12s 静默被误认为卡死 */
+.wait-bubble { color:var(--ink-3); }
+.wait-dot { display:inline-block; animation:wait-blink 1.2s infinite; }
+.wait-dot:nth-child(2) { animation-delay:.2s; }
+.wait-dot:nth-child(3) { animation-delay:.4s; }
+@keyframes wait-blink { 0%,60%,100% { opacity:.25; } 30% { opacity:1; } }
+
 .confirm { background:#fff; }
 .confirm .sec { font-size:28rpx; font-weight:600; margin-bottom:14rpx; }
 .ci { font-size:27rpx; padding:10rpx 0; border-bottom:1rpx solid var(--line); display:flex; }

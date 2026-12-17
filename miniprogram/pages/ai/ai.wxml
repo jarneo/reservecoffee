@@ -9,6 +9,12 @@
       <view class="bubble {{item.notice?'notice':''}}">{{item.content}}</view>
     </view>
 
+    <!-- AI 思考中提示：sending=true（消息已发出、云端回复未回）时显示，回复到达后自动消失。
+         当前 AI 每次要先试用户实例再回落管理员实例，实测 5–12s，静默等待容易被误认为卡死。 -->
+    <view wx:if="{{sending}}" class="msg assistant wait-row">
+      <view class="bubble wait-bubble">AI 正在赶来路上，请耐心等待<text class="wait-dots"><text class="wait-dot">·</text><text class="wait-dot">·</text><text class="wait-dot">·</text></text></view>
+    </view>
+
     <!-- 确认卡：称呼 / 手机号始终可编辑（不再只读复用资料） -->
     <!-- 为什么改成可编辑：新顾客走的是微信静默登录，users 里没有任何资料，
          只读展示会得到「称呼：—」，点确认又被拦「请填写称呼」，而界面上根本没有可填的地方（真机复现）。

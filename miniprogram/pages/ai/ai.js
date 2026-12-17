@@ -764,7 +764,8 @@ Page({
       const tip = { id: mkId(), role: 'assistant', content: '抱歉，AI 助理暂时连接不上。您可以改用常规预约，不影响操作～' }
       this.setData({ downgraded: true, messages: this.data.messages.concat(tip) }, () => this.scrollBottom())
     } finally {
-      this.setData({ sending: false })
+      // 收起「正在赶来」气泡后再贴底一次：气泡移除会让内容高度变短，避免停在半空
+      this.setData({ sending: false }, () => this.scrollBottom())
     }
   },
 
