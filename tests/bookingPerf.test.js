@@ -17,7 +17,8 @@ async function run() {
   const bkJs = fs.readFileSync(path.join(ROOT, 'miniprogram/pages/booking/booking.js'), 'utf8')
   const bkXml = fs.readFileSync(path.join(ROOT, 'miniprogram/pages/booking/booking.wxml'), 'utf8')
 
-  ok(/this\._boot\.images\(1\)\.settle\(2\)/.test(bkJs), '介绍图门改为虚拟渲染位 images(1).settle(2)')
+  ok(/this\._boot\.settle\(2\)/.test(bkJs), '预约页数据门只用 settle(2) 释放独立 hold()')
+  ok(!/this\._boot\.images\(/.test(bkJs), '预约页不再调用 images()（图片已解耦，多加一个计数会卡 6s）')
   ok(!/images\(Math\.min\(introN/.test(bkJs), '不再按介绍图张数声明图片门')
   ok(!/onBootImg\(\)/.test(bkJs), 'booking.js 已移除 onBootImg 回调')
 
@@ -91,6 +92,27 @@ async function run() {
   ok(/icon2\.jpg/.test((p.relatedProjects[0] || {}).iconUrl || ''), '关联项目图标 URL 正确装配')
   ok(/icon1\.jpg/.test(p.iconUrl || '') && /cover1\.jpg/.test(p.imageUrl || ''), '项目图标 / 封面 URL 正确装配')
   ok(((d.schedules || [])[0] || {}).date === TODAY, '场次列表不受图片解析改造影响')
+
+  console.log('\n──── D. boot 计数平衡（防再次漏 release）────')
+  const boot = require(path.join(ROOT, 'miniprogram/utils/boot.js'))
+  const wait = ms => new Promise(r => setTimeout(r, ms))
+  function fakeCtx() {
+    const ctx = { data: { booting: true } }
+    ctx.setData = (patch, cb) => { Object.assign(ctx.data, patch); if (cb) setTimeout(cb, 0) }
+    return ctx
+  }
+  const c1 = fakeCtx()
+  const b1 = boot(c1, { timeout: 3000 })
+  b1.hold(); b1.settle(2)
+  await wait(80)
+  ok(c1.data.booting === false, 'hold()+settle(2) 可自行归零（修复后行为）')
+
+  const c2 = fakeCtx()
+  const b2 = boot(c2, { timeout: 3000 })
+  b2.hold(); b2.images(1).settle(2)
+  await wait(80)
+  ok(c2.data.booting === true, 'hold()+images(1)+settle(2) 会漏一个 release（复现旧 bug）')
+  b2.close()
 
   console.log('\n========== 结果：' + pass + ' 通过 / ' + fail + ' 失败 ==========')
   process.exit(fail ? 1 : 0)

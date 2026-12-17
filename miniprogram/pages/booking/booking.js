@@ -95,9 +95,12 @@ Page({
       .then(() => {
         // ⚡ 介绍图不再阻塞就绪门：线上介绍图是 1600×4400 / 1.2MB 的竖版原图，
         //    等第 1 张 onload 会把「进入项目页」一路拖到 6s 硬超时。
-        //    这里用虚拟渲染位（images(1).settle(2)）只等数据渲染收敛；
-        //    图片本身全部 lazy-load，滚到视口才下载，load/error 不再参与计数。
-        this._boot.images(1).settle(2)
+        //    ⚠️ 这里只能 settle(2)，**不能再 images(1)**：
+        //       load() 开头已有一次 hold() 等数据；settle(2) 等两帧渲染后释放这一次。
+        //       若再加 images(1)，会多出一个永远没人 release 的计数（图片已不绑
+        //       onBootImg），遮罩只能等 6s 硬超时 —— 这就是 6.8.3 体验版复现的 bug。
+        //       菜单页能写 images(1).settle(1) 是因为它用 add() 自平衡，没有这次独立 hold()。
+        this._boot.settle(2)
         this.applyDeepLink()
       })
       .catch(e => {
