@@ -741,8 +741,12 @@ Page({
   setIdle() { this._lastActiveAt = Date.now() },
 
   async send(textOverride) {
-    // textOverride：公众号文字链带入的原话（applyOaAsk 传入），优先于 draft，避免被生命周期清空
-    const text = String(textOverride || this.data.draft || '').trim()
+    // textOverride：公众号文字链带入的原话（applyOaAsk 传入），优先于 draft，避免被生命周期清空。
+    // ⚠️ 2026-12-17 修复：wxml 里 bindconfirm="send" / bindtap="send" 会把事件对象当第一个参数传入，
+    //    旧写法 String(事件对象) === '[object Object]' → 用户打字后按回车/点发送就发出这句话。
+    //    只认字符串覆盖；事件对象等非字符串一律忽略、回落到 draft。
+    const override = typeof textOverride === 'string' ? textOverride : ''
+    const text = String(override || this.data.draft || '').trim()
     if (!text || this.data.sending) return
     this._lastActiveAt = Date.now()   // 有交互就刷新「进入」计时，避免聊到一半被开场白打断
     const userMsg = { id: mkId(), role: 'user', content: text }

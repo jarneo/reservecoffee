@@ -64,7 +64,7 @@ ok('ensureGreeting 必须判 fromOaAsk', egBlock.indexOf('this.fromOaAsk') > 0)
 const oaAskBlock = (aiSrc.match(/applyOaAsk\(q\) \{[\s\S]*?\n  \}/) || [''])[0]
 ok('applyOaAsk 把原话直接传给 send', /this\.send\(ask\)/.test(oaAskBlock))
 ok('send 接收文本覆盖参数', /async send\(textOverride\)/.test(aiSrc))
-ok('send 优先用覆盖文本', /textOverride \|\| this\.data\.draft/.test(aiSrc))
+ok('send 优先用覆盖文本（仅字符串覆盖，事件对象回落 draft）', /override \|\| this\.data\.draft/.test(aiSrc))
 
 console.log('\n========== 结果：' + pass + ' 通过 / ' + fail + ' 失败 ==========')
 process.exit(fail ? 1 : 0)

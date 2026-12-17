@@ -30,6 +30,8 @@ ok(/\.wait-dot:nth-child\(2\)/.test(wxss) && /\.wait-dot:nth-child\(3\)/.test(wx
 ok(/sending: true/.test(js), '发送时置 sending=true 触发等待提示')
 ok(/finally[\s\S]{0,120}sending: false[\s\S]{0,80}scrollBottom\(\)/.test(js), 'finally 收起等待气泡并补滚贴底')
 ok(/if \(!text \|\| this\.data\.sending\) return/.test(js), '防重复发送守卫仍在')
+ok(/typeof textOverride === 'string' \? textOverride : ''/.test(js), 'send 只认字符串覆盖，事件对象不污染为 [object Object]')
+ok(/const override = typeof textOverride/.test(js) && /override \|\| this\.data\.draft/.test(js), '非字符串覆盖回落到 draft')
 
 console.log(`\n${fail ? '❌' : '✅'} ${pass} 通过 / ${fail} 失败`)
 process.exit(fail ? 1 : 0)
