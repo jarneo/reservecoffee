@@ -192,8 +192,30 @@ async function callAI(messages, userCtx) {
   else if (!ai && cloud.extend && cloud.extend.AI) ai = cloud.extend.AI
   if (!ai) throw new Error('当前 wx-server-sdk 无 cloud.ai() 入口，请确认依赖版本 ≥3.0.5-beta.1')
 
-  const m = ai.createModel(provider)
-  const resp = await m.generateText({ model, messages })
+  // ⚠️ 2026-12-17 修复：用户实例的 generateText 也可能抛「user 没有 access token / INVALID_PARAM」。
+  //    createNewInstance 创建成功 ≠ 该实例一定有有效用户凭证；hy4-flash 在 generateText 阶段才强校验。
+  //    这类身份错误必须当场回落管理员实例，否则顾客侧一律看到「AI 助理暂时连接不上」。
+  const generate = (client) => {
+    const m = client.createModel(provider)
+    return m.generateText({ model, messages })
+  }
+  const isIdentityError = (e) => {
+    const msg = String((e && (e.message || e.errMsg)) || e || '')
+    return /access\s*token/i.test(msg) ||
+      /INVALID[_-]?PARAM/i.test(msg) ||
+      /未登录|没有\s*access|无权限|unauthorized|forbidden/i.test(msg)
+  }
+  let resp
+  try {
+    resp = await generate(ai)
+  } catch (e) {
+    // 只对用户身份实例做回落；管理员实例的错误照旧抛出，避免掩盖真实模型/配额故障
+    if (!isIdentityError(e)) throw e
+    console.warn('[aiCore] 用户实例 generateText 身份失败，回落管理员实例：', e && (e.message || e))
+    const fallback = typeof cloud.ai === 'function' ? cloud.ai() : (cloud.extend && cloud.extend.AI)
+    if (!fallback) throw e
+    resp = await generate(fallback)
+  }
   const text = (resp && (resp.text || (resp.data && resp.data.text))) ||
     (resp && resp.choices && resp.choices[0] && resp.choices[0].message && resp.choices[0].message.content) || ''
   if (!text) throw new Error('AI 返回为空')
@@ -651,7 +673,7 @@ async function runChat(opts) {
 }
 
 module.exports = {
-  runChat, loadAvailability, loadAvailabilityCached, resolveBooking, logTurn, loadProfile,
+  runChat, callAI, loadAvailability, loadAvailabilityCached, resolveBooking, logTurn, loadProfile,
   // 供诊断命令（mpChatHttp 的 #date）与测试复用：日期/人数解析是踩过坑的地方，需要可外部验证
   ymdBj, addDaysBj, parseDate, parseTime, parsePartySize, buildSystemPrompt, wantsBrew,
   FILL_REQUIRED_NOTE

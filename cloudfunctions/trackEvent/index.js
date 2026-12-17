@@ -15,7 +15,10 @@ const TYPES = [
   'visit', 'view_project', 'click_book', 'share_timeline', 'open_from_share', 'spm_enter',
   // AI 咨询漏斗（2026-12-14）：卡片点击 → 提交预约 → 中途放弃
   // 与 aiLogs.sessionId 配合，可区分「没收到卡片 / 收到没点 / 点了没提交」
-  'ai_card_click', 'ai_submit', 'ai_drop'
+  'ai_card_click', 'ai_submit', 'ai_drop',
+  // AI 页面进入诊断（2026-12-17）：普通进入 AI 页不再误记为 ai_card_click，
+  // 单独记 ai_entry + scene/route，用于定位「无 from/mode/ask 参数」的真实来源
+  'ai_entry'
 ]
 
 exports.main = async (event) => {

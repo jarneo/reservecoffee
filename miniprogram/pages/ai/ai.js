@@ -126,9 +126,16 @@ Page({
   // 能跳转但原话没带过去，高度怀疑是热启动）。故两条生命周期都处理，并用 _oaAskDone 防重复发送。
   handleQuery(q) {
     const isAsk = !!(q && q.from === 'oa' && q.mode === 'ask')
-    // 诊断：把收到的参数摘要上报（onLoad/onShow + from/mode/有无ask），一次定位参数到底有没有传进来
-    this.track('ai_card_click', {
-      channel: 'oa',
+    // 诊断（2026-12-17）：区分「公众号文字链带参进入」与「普通进入 AI 页」。
+    // 旧版所有入口都记 ai_card_click/channel=oa → 无参进入也被算成公众号点击，误导排查。
+    // 现在：只有 q.from==='oa' 才是真实公众号入口；其他入口记 ai_entry + scene/route。
+    const enterOpt = (wx.getEnterOptionsSync && wx.getEnterOptionsSync()) || {}
+    const scene = Number(enterOpt.scene) || 0
+    const route = String(enterOpt.path || enterOpt.route || '').slice(0, 200)
+    this.track(q && q.from === 'oa' ? 'ai_card_click' : 'ai_entry', {
+      channel: (q && q.from === 'oa') ? 'oa' : 'mp',
+      scene,
+      route,
       dropReason: 'hook=' + (this._oaHook || 'init') + ' from=' + ((q && q.from) || '-') +
         ' mode=' + ((q && q.mode) || '-') + ' ask=' + (q && q.ask ? 'Y' : 'N')
     })
@@ -165,6 +172,8 @@ Page({
       call('trackEvent', {
         type,
         channel: e.channel || (this.fromOaAsk ? 'oa' : 'mp'),
+        scene: Number(e.scene) || 0,
+        route: String(e.route || '').slice(0, 200),
         logId: this._aiLogId || '',
         sessionId: e.sessionId || this._sessionId || '',
         dropReason: e.dropReason || ''
