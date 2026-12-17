@@ -153,7 +153,9 @@ Page({
     ask = String(ask).trim().slice(0, 80)
     if (!ask) return
     this.track('ai_card_click', { channel: 'oa', sessionId: q.sid || '' })
-    this.setData({ draft: ask }, () => this.send())
+    // 把原话作为参数直接传给 send，不依赖 this.data.draft —— 双重保险：
+    // 即便 onShow/ensureGreeting 或其它生命周期把 draft 清空，原话也不会丢。
+    this.setData({ draft: ask }, () => this.send(ask))
   },
 
   // AI 漏斗埋点：fire-and-forget，失败静默，绝不影响对话主流程
@@ -225,8 +227,11 @@ Page({
 
   ensureGreeting() {
     const now = Date.now()
-    // 不能被开场白覆盖的三种状态：公众号带过来的确认卡、已出现确认卡、已下单成功页
-    if (this.fromOa || this.data.intent === 'confirm' || this.data.success) {
+    // 不能被开场白覆盖的四种状态：公众号确认卡、**公众号文字链带来的原话**、已出现确认卡、已下单成功页
+    // ⚠️ 2026-12-17 修复：此前漏判 fromOaAsk —— 冷启动时 onLoad 刚用 applyOaAsk 把原话 setData 进 draft
+    //   （send 挂在 setData 回调里、渲染后才跑），紧接着同步触发的 onShow 会调本函数，把 draft 清空、换回开场白，
+    //   等 send 回调执行时 draft 已是空 → 原话永远发不出去。这正是"能跳转但原话没带过去"的根因。
+    if (this.fromOa || this.fromOaAsk || this.data.intent === 'confirm' || this.data.success) {
       this._lastActiveAt = now
       return
     }
@@ -726,8 +731,9 @@ Page({
   // 有交互就刷新「进入」计时，避免聊到一半被开场白打断
   setIdle() { this._lastActiveAt = Date.now() },
 
-  async send() {
-    const text = (this.data.draft || '').trim()
+  async send(textOverride) {
+    // textOverride：公众号文字链带入的原话（applyOaAsk 传入），优先于 draft，避免被生命周期清空
+    const text = String(textOverride || this.data.draft || '').trim()
     if (!text || this.data.sending) return
     this._lastActiveAt = Date.now()   // 有交互就刷新「进入」计时，避免聊到一半被开场白打断
     const userMsg = { id: mkId(), role: 'user', content: text }

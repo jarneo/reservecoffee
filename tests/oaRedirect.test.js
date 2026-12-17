@@ -54,5 +54,17 @@ ok('query 含 from=oa', query.indexOf('from=oa') === 0)
 ok('query 含 mode=ask', query.indexOf('mode=ask') > 0)
 ok('query 含 ask 参数', query.indexOf('&ask=') > 0)
 
+// ===== 4) 原话带入生命周期契约（2026-12-17 bug 回归）=====
+// 根因：冷启动 onLoad 把原话 setData 进 draft（send 挂在回调里），紧随的 onShow→ensureGreeting
+//   未判 fromOaAsk，误判为"新进入"而清空 draft/换回开场白 → send 回调拿到空文本，原话丢失。
+// 用静态源码断言锁住三个不可回退的契约。
+const aiSrc = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/ai/ai.js'), 'utf8')
+const egBlock = (aiSrc.match(/ensureGreeting\(\) \{[\s\S]*?\n  \}/) || [''])[0]
+ok('ensureGreeting 必须判 fromOaAsk', egBlock.indexOf('this.fromOaAsk') > 0)
+const oaAskBlock = (aiSrc.match(/applyOaAsk\(q\) \{[\s\S]*?\n  \}/) || [''])[0]
+ok('applyOaAsk 把原话直接传给 send', /this\.send\(ask\)/.test(oaAskBlock))
+ok('send 接收文本覆盖参数', /async send\(textOverride\)/.test(aiSrc))
+ok('send 优先用覆盖文本', /textOverride \|\| this\.data\.draft/.test(aiSrc))
+
 console.log('\n========== 结果：' + pass + ' 通过 / ' + fail + ' 失败 ==========')
 process.exit(fail ? 1 : 0)
