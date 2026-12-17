@@ -92,6 +92,8 @@
 部署方式：
 - **CloudBase MCP**：`updateFunctionCode`（存量）/ `createFunction`（新建），`functionRootPath` 传 `cloudfunctions` 父目录，勿传多余顶层字段。
 - **CLI**：`tcb fn deploy --all`（本环境 tcb CLI 不可靠，优先用 MCP）。
+  - ⚠️ 部署已有函数时**不要传 `--install-dependency false`**：本仓云函数不带 `node_modules`，关掉云端安装会让线上报 `Cannot find module 'wx-server-sdk'`。正确命令：
+    `cloudbase fn deploy <name> --dir cloudfunctions/<name> -e <envId> --force --install-dependency true`（或不传该参数沿用云端安装）。
 - `wx-server-sdk` 部署时按 `package.json` 自动安装。**新建函数必须带 `package.json` 声明 `wx-server-sdk ^2.6.3`**，否则云端报 `Cannot find module`。
 
 > **`createFunction` 后立即 `updateFunctionCode` 可能不替换代码**：workaround = `deleteFunction` → 重新 `createFunction`。
