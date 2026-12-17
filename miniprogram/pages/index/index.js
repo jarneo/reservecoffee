@@ -143,16 +143,12 @@ Page({
         // 图片门：在渲染回调里统计首屏真实图片张数（此时图片尚未开始加载，
         // bindload 必然晚于声明，不会漏计）。与数据门共用同一个硬超时。
         const heroN = this.data.homepage.heroImageUrl ? 1 : 0
-        // ⚠️ 按 top 统计而非 colA/colB：
-        //   1) top 是本次真正渲染的数据源，分类视图（activeCat!=='all'）下 colA/colB 还是上一次的残留；
-        //   2) 语义更直白——「本屏要显示几张图」而不是「两列各几张」。
-        const menuN = (top || []).filter(x => x.imageUrl).length
-        // ⚡ 图片门不再等「全部」图片：头图 + 最多 2 张菜品图已足够填满首屏。
-        //    其余图片照常加载，只是不阻塞遮罩 —— 弱网下等满 15 张原图（当前 thumb() 原图直出）
-        //    会一路撞到 6000ms 硬超时，这正是「要等全量加载完才展示页面」的直接原因。
-        //    onBootImg 用 _imgBudget 只放行前 N 次 load，多余的 release 直接丢弃，
-        //    避免「没被计入的图片」把计数打乱（否则门会提前关、等于一张都没等）。
-        const budget = heroN + Math.min(menuN, 2)
+        // ⚡ 图片门只等「首屏真正需要的头图」：菜品图已改成 lazy-load（见 index.wxml），
+        //    首屏外的菜品图不会触发 bindload —— 若仍把它们计入 budget，门永远凑不齐，
+        //    遮罩会一路卡到 6000ms 硬超时（booking.wxml 早有同款注释记录过这个坑）。
+        //    因此 budget 只算头图；菜品图的 load 由 _imgBudget 闸门挡掉（=0 时 onBootImg 直接 return），
+        //    既不阻塞遮罩、也不会把计数打乱。头图缺失时 budget=0，靠 settle(1) 帧收敛关闭。
+        const budget = heroN
         this._imgBudget = budget
         this._boot.images(budget).settle(1)
       })
@@ -185,9 +181,10 @@ Page({
       .catch(err => wx.showToast({ title: err.message || '加载失败', icon: 'none' }))
   },
 
-  // bindload / binderror 共用：单张图失败也算完成，不阻塞整页
-  // ⚠️ 必须过 _imgBudget 闸门：图片门只计前 N 张（见 renderHomepage），
-  //    未被计入的图片若也 release，会把计数提前打光 —— 门会「一张都没等就关」。
+  // 头图 bindload / binderror 共用：单张图失败也算完成，不阻塞整页。
+  // ⚠️ 菜品图已改用 lazy-load 且不再绑本回调（见 index.wxml）—— 图片门现在只认头图，
+  //    严格 1:1 对应 budget=heroN，杜绝「懒加载图不触发 load → 门凑不齐 → 6s 超时」。
+  //    _imgBudget 闸门保留作防御：万一将来有图误绑进来，多余 release 也会被挡掉。
   onBootImg() {
     if (!(this._imgBudget > 0)) return
     this._imgBudget -= 1

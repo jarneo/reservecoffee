@@ -45,9 +45,11 @@ Page({
           resolveRatios(products).then(items => {
             const cols = splitMasonry(items)
             this.setData({ products: items, colA: cols.colA, colB: cols.colB }, () => {
-              // 图片门：两列卡片图的真实张数在渲染回调里统计
-              const n = items.filter(p => p.imageUrl).length
-              this._boot.images(n).settle(1)
+              // 菜品图已改 lazy-load（见 menu.wxml），首屏外的图不会触发 bindload。
+              // 图片门不再按图张数计数 —— 否则门永远凑不齐、遮罩卡到 6s 硬超时。
+              // images(1) 占一个「渲染完成」位、由紧随的 settle(1) 在同一帧释放，
+              // 既不依赖任何图片加载，又保证数据渲染落地后才关遮罩（与首页同一模式）。
+              this._boot.images(1).settle(1)
             })
           })
         })
@@ -55,10 +57,6 @@ Page({
     )
   },
 
-  // bindload / binderror 共用：单张图失败也算完成，不阻塞整页
-  onBootImg() {
-    this._boot.image()
-  },
   goProduct(e) {
     wx.navigateTo({ url: '/pages/product/product?productId=' + e.currentTarget.dataset.id })
   },
