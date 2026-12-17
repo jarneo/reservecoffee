@@ -10,9 +10,9 @@
     <block wx:if="{{introImages.length}}">
       <view class="intro-stack">
         <view wx:for="{{introImages}}" wx:key="fileId" class="intro-item" bindtap="previewIntro" data-i="{{index}}">
-          <!-- lazy-load 只给第 2 张起：第 1 张在首屏视口内、且被就绪门计入（bindload 计数），
-               加了 lazy-load 反而有「视口外不触发 → 门不归零」的历史风险 -->
-          <image class="intro-img" src="{{item.url}}" mode="widthFix" lazy-load="{{index > 0}}" bindload="onBootImg" binderror="onBootImg"/>
+          <!-- 介绍图（尤其第 1 张是大尺寸竖版原图）全部 lazy-load：不再计入就绪门，
+               避免等大图下载把遮罩拖到 6s 超时；点击放大仍走 previewIntro -->
+          <image class="intro-img" src="{{item.url}}" mode="widthFix" lazy-load/>
           <view wx:if="{{item.caption}}" class="intro-cap">{{item.caption}}</view>
         </view>
       </view>

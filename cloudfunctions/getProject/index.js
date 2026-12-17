@@ -5,7 +5,8 @@
 //    `where({projectId})` **没有日期上界、也没有 limit**，云函数端默认只返回 100 条、
 //    按 date 升序 → 老项目拿到的是「最早的 100 个日期」，既白传体积又可能缺近期场次。
 //    现改为：project 拿到后其余全部 Promise.all 并行；schedules 收紧到
-//    [今天, 今天+advanceDays] 且显式 limit；图标与封面合并成一次 getTempFileURL。
+//    [今天, 今天+advanceDays] 且显式 limit；2026-12-17 起介绍图 / 关联项目图标 /
+//    项目图标 / 封面全部共用**一次** getTempFileURL（原来 3 次）。
 //
 //    对前端语义零变化：booking/confirm/ai/result/menu 都只用到「今天之后的可约窗口」，
 //    窗口外的历史场次本来就是死数据（前端 nearestOpenDate / buildDateChips 也会过滤掉）。
@@ -14,41 +15,53 @@ const { db, COL, ok, fail, cloud, _, ymd, addDays, notifyWindowCfg, loadAiSwitch
 // 单项目一次最多带回的日期条数（防极端配置把返回体打爆）
 const SCHED_LIMIT = 100
 
-// 批量把 cloud fileID 解析为临时下载链接（一次调用换回全部，避免 N 次网络往返）
+// 批量把 cloud fileID 解析为临时下载链接。
+// ⚡ 2026-12-17：介绍图 / 关联项目图标 / 项目图标+封面原本各调一次 getTempFileURL（3 次），
+//    现在统一收集 fileId 后只解析一次；超过单次上限时按 50 一批，避免一次塞太多。
+const URL_BATCH = 50
 async function resolveUrls(fileIds) {
-  const ids = (fileIds || []).filter(Boolean)
+  const ids = Array.from(new Set((fileIds || []).filter(Boolean)))
   const map = {}
   if (!ids.length) return map
-  try {
-    const res = await cloud.getTempFileURL({ fileList: ids })
-    ;(res.fileList || []).forEach(f => { if (f && f.fileID && f.tempFileURL) map[f.fileID] = f.tempFileURL })
-  } catch (e) { console.warn('[getProject] getTempFileURL failed:', e.message) }
+  const batches = []
+  for (let i = 0; i < ids.length; i += URL_BATCH) batches.push(ids.slice(i, i + URL_BATCH))
+  const results = await Promise.all(batches.map(batch =>
+    cloud.getTempFileURL({ fileList: batch }).catch(e => {
+      console.warn('[getProject] getTempFileURL failed:', e.message)
+      return null
+    })
+  ))
+  results.forEach(res => {
+    ;((res && res.fileList) || []).forEach(f => {
+      if (f && f.fileID && f.tempFileURL) map[f.fileID] = f.tempFileURL
+    })
+  })
   return map
 }
 
-// 解析介绍图片临时 URL：输入 [{fileId,...}]，返回带 url 的数组（按 sort 排序）
-async function resolveIntroImages(list) {
+// 介绍图：用统一解析出的 urlMap 装配，按 sort 排序（前端语义不变）
+function introImagesWithUrls(list, urlMap) {
   if (!Array.isArray(list) || !list.length) return []
-  const urlMap = await resolveUrls(list.map(it => it.fileId))
-  // 介绍图在 booking 页全宽展示（.intro-img width:100%），750x 足够
   return list
     .map(it => ({ ...it, url: thumb(urlMap[it.fileId] || '', 'cover') }))
     .sort((a, b) => (a.sort || 0) - (b.sort || 0))
 }
 
-// 展开关联项目：按 relatedProjectIds 原序返回精简字段（仅已发布），用于顾客端「关联项目」模块
-// 无效 / 未发布 / 自引用的 ID 自动跳过，保证展示稳定
-async function resolveRelated(ids) {
+// 先并行读出关联项目文档；URL 留到统一解析那一步，避免每个模块各调一次
+async function loadRelatedDocs(ids) {
   if (!Array.isArray(ids) || !ids.length) return []
   const docs = await Promise.all(
     ids.map(id => db.collection(COL.projects).doc(id).get().then(r => r.data).catch(() => null))
   )
   const map = {}
   docs.forEach(d => { if (d) map[d._id] = d })
-  const valid = ids.map(id => map[id]).filter(d => d && d.published)
-  // 与介绍图/封面共用同一个 resolveUrls，少一次 getTempFileURL 往返
-  const urlMap = await resolveUrls(valid.map(d => d.iconFileId))
-  return valid.map(d => ({
+  // 按原序返回精简字段所需文档；仅已发布的有效项目进入「关联项目」模块
+  return ids.map(id => map[id]).filter(d => d && d.published)
+}
+
+// 用统一 urlMap 装配关联项目（输出字段与旧版完全一致）
+function relatedWithUrls(docs, urlMap) {
+  return (docs || []).map(d => ({
     _id: d._id,
     name: d.name,
     intro: (d.intro || '').slice(0, 60),
@@ -69,7 +82,7 @@ exports.main = async (event) => {
   const today = ymd(new Date())
   const maxWin = addDays(Number(p.advanceDays) || 7)
 
-  const [sch, swRes2, aiEnabled, introImages, relatedProjects, urlMap] = await Promise.all([
+  const [sch, swRes2, aiEnabled, relatedDocs] = await Promise.all([
     db.collection(COL.schedules)
       .where({ projectId, date: _.gte(today).and(_.lte(maxWin)) })
       .orderBy('date', 'asc')
@@ -79,11 +92,20 @@ exports.main = async (event) => {
     // 通知时间窗配置：顾客端据此按预约时间轴裁剪「本次该申请哪几个订阅模板」（≤3，一次弹窗）
     db.collection('config').doc('smsnotify').get().catch(() => ({ data: null })),
     loadAiSwitch(db).catch(() => true),
-    resolveIntroImages(p.introImages || []),
-    resolveRelated(p.relatedProjectIds || []),
-    // 图标 + 封面合并成一次 getTempFileURL（原来是两次串行调用）
-    resolveUrls([p.iconFileId, p.image])
+    // 关联项目文档先并行读出；它们的 iconFileId 与下面其他图片一起解析
+    loadRelatedDocs(p.relatedProjectIds || [])
   ])
+
+  // ⚡ 所有图片（介绍图 + 关联项目图标 + 项目图标/封面）共用这一次 getTempFileURL
+  const introSrc = p.introImages || []
+  const urlMap = await resolveUrls([
+    ...introSrc.map(it => it.fileId),
+    ...relatedDocs.map(d => d.iconFileId),
+    p.iconFileId,
+    p.image
+  ])
+  const introImages = introImagesWithUrls(introSrc, urlMap)
+  const relatedProjects = relatedWithUrls(relatedDocs, urlMap)
 
   const schedules = (sch.data || []).map(s => ({
     date: s.date,

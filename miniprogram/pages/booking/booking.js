@@ -93,13 +93,11 @@ Page({
         return pProfile
       })
       .then(() => {
-        // ⚠️ 图片门只等「第一张」介绍图：
-        //    介绍图是全宽大图且当前为「原图直出」（thumb() 阶段 0 停用了 imageMogr2），
-        //    等全部 onload 会把首屏一路拖到 6s 硬超时 —— 即用户反馈的「进入项目后要等很久」。
-        //    其余介绍图已加 lazy-load，滚到视口才下载；多出来的 release 会被计数池的
-        //    「防负数」规则忽略，不会把计数打负。
-        const introN = (this.data.introImages || []).length
-        this._boot.images(Math.min(introN, 1)).settle(2)
+        // ⚡ 介绍图不再阻塞就绪门：线上介绍图是 1600×4400 / 1.2MB 的竖版原图，
+        //    等第 1 张 onload 会把「进入项目页」一路拖到 6s 硬超时。
+        //    这里用虚拟渲染位（images(1).settle(2)）只等数据渲染收敛；
+        //    图片本身全部 lazy-load，滚到视口才下载，load/error 不再参与计数。
+        this._boot.images(1).settle(2)
         this.applyDeepLink()
       })
       .catch(e => {
@@ -133,11 +131,6 @@ Page({
         this.checkNeedFill()
       })
       .catch(() => { this.checkNeedFill() })
-  },
-
-  // bindload / binderror 共用：单张图失败也算完成，不阻塞整页
-  onBootImg() {
-    this._boot.image()
   },
 
   // 计算「离当天最近、且确有可选场次」的可约日（在提前预约窗口内）

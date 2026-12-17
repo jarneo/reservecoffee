@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>预约介绍图压缩对比 · 原图 vs 1080 宽</title>
+<style>
+  :root{
+    --ink:#1A1A1A; --ink-2:#555; --ink-3:#999; --line:#E7E7E7;
+    --fill:#F5F5F5; --fill-2:#FAFAFA; --brand:#7A5230; --brand-soft:#F5EDE3;
+    --ok:#2E7D6B; --ok-soft:#E9F5F1; --warn:#B25B2A; --warn-soft:#FBF0E8;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; background:#EDEDED; color:var(--ink);
+    font-family:-apple-system,"PingFang SC","Helvetica Neue",Helvetica,sans-serif;
+    padding:28px 20px 56px; line-height:1.6;
+  }
+  .wrap{max-width:1080px;margin:0 auto;}
+  .page-head h1{font-size:21px;font-weight:600;margin:0 0 8px;}
+  .page-head p{font-size:13px;color:var(--ink-2);margin:0;}
+  .cards{display:flex;gap:12px;flex-wrap:wrap;margin:20px 0;}
+  .card{flex:1;min-width:230px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:15px 17px;}
+  .card .lab{font-size:12px;color:var(--ink-2);}
+  .card .big{font-size:25px;font-weight:600;line-height:1.25;margin-top:5px;}
+  .card .big small{font-size:13px;font-weight:400;color:var(--ink-3);}
+  .card .sub{font-size:11px;color:var(--ink-3);margin-top:6px;}
+  .card.ok .big{color:var(--ok);}
+  .card.save .big{color:var(--brand);}
+  .verdict{
+    background:var(--brand-soft);border:1px solid #E1CFB8;border-left:4px solid var(--brand);
+    border-radius:10px;padding:16px 19px;margin:0 0 26px;
+  }
+  .verdict h2{font-size:14px;margin:0 0 8px;color:var(--brand);}
+  .verdict p{font-size:13px;margin:0 0 6px;color:#4A3826;}
+  .verdict p:last-child{margin-bottom:0;}
+  section{background:#fff;border:1px solid var(--line);border-radius:12px;padding:20px 22px;margin-bottom:20px;}
+  section h2{font-size:16px;font-weight:600;margin:0 0 5px;}
+  section .desc{font-size:12px;color:var(--ink-2);margin:0 0 16px;}
+  .pair-grid{display:flex;gap:26px;flex-wrap:wrap;}
+  .pair{flex:1;min-width:430px;}
+  .pair-title{font-size:13px;font-weight:600;margin:0 0 12px;padding-bottom:8px;border-bottom:1px solid var(--line);}
+  .pair-title span{font-size:11px;color:var(--ink-3);font-weight:400;margin-left:8px;}
+  .shots{display:flex;gap:16px;align-items:flex-start;}
+  .shot{flex:1;min-width:0;text-align:center;}
+  .shot .cap{font-size:11px;color:var(--ink-2);margin-bottom:7px;}
+  .shot .cap b{color:var(--ink);font-weight:600;}
+  .shot img{width:100%;max-width:210px;display:block;margin:0 auto;border:1px solid var(--line);border-radius:6px;}
+  .shot .meta{font-size:10px;color:var(--ink-3);margin-top:7px;}
+  .qr-grid{display:flex;gap:22px;flex-wrap:wrap;}
+  .qr-item{flex:1;min-width:330px;border:1px solid var(--line);border-radius:10px;padding:14px;background:var(--fill-2);}
+  .qr-item h3{font-size:13px;margin:0 0 11px;}
+  .qr-pair{display:flex;gap:14px;align-items:flex-start;}
+  .qr-shot{flex:1;text-align:center;min-width:0;}
+  .qr-shot .cap{font-size:11px;color:var(--ink-2);margin-bottom:6px;}
+  .qr-shot img{width:100%;max-width:170px;display:block;margin:0 auto;border:1px solid var(--line);border-radius:5px;background:#fff;}
+  .tag{display:inline-block;font-size:10px;padding:1px 7px;border-radius:9px;background:var(--ok-soft);color:var(--ok);margin-top:7px;}
+  .qr-payload{font-size:10px;color:var(--ink-3);word-break:break-all;margin-top:11px;text-align:center;}
+  table{width:100%;border-collapse:collapse;font-size:12px;}
+  th,td{border-bottom:1px solid var(--line);padding:9px 8px;text-align:left;}
+  th{font-size:11px;color:var(--ink-2);font-weight:600;background:var(--fill-2);}
+  td.yes{color:var(--ok);font-weight:600;}
+  code{background:var(--fill);padding:2px 5px;border-radius:4px;font-size:12px;}
+  pre{background:#252525;color:#EDEDED;border-radius:8px;padding:13px 15px;overflow-x:auto;font-size:12px;line-height:1.6;margin:10px 0 0;}
+  .note{font-size:12px;color:var(--warn);background:var(--warn-soft);border-radius:7px;padding:10px 13px;margin-top:12px;}
+  .foot{font-size:11px;color:var(--ink-3);text-align:center;margin-top:22px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="page-head">
+    <h1>预约介绍图：原图 vs 压缩到 1080 宽</h1>
+    <p>线上两张项目介绍图实测对比 · 2026-12-17 · 样本取自 CloudBase 线上 projects 集合</p>
+  </div>
+
+  <div class="cards">
+    <div class="card save">
+      <div class="lab">图 1 · 法兰绒手冲咖啡预约</div>
+      <div class="big">1600×4400 <small>→</small> 1080×2970</div>
+      <div class="sub">1.24 MB → 432 KB，省约 <b>66%</b></div>
+    </div>
+    <div class="card save">
+      <div class="lab">图 2 · 清酒品鉴预约</div>
+      <div class="big">1280×3360 <small>→</small> 1080×2835</div>
+      <div class="sub">446 KB → 394 KB，省约 <b>12%</b></div>
+    </div>
+    <div class="card ok">
+      <div class="lab">二维码可扫性（系统视觉库解码）</div>
+      <div class="big">全部通过</div>
+      <div class="sub">缩到 180px 宽仍能正确识别</div>
+    </div>
+  </div>
+
+  <div class="verdict">
+    <h2>结论先说</h2>
+    <p><b>不会因为压到 1080 就变得「不清晰」。</b>两张图都是竖版长图，按 <b>宽度</b> 压到 1080 后，文字和二维码在同等显示宽度下肉眼几乎无差异；只有极近距离放大才看得出轻微柔化。</p>
+    <p><b>图 1 值得压</b>（1.24 MB → 432 KB，省 2/3），是首屏和预约页的主要耗时来源；<b>图 2 收益很小</b>（只省 52 KB），不压也没关系，想统一规格再一起压即可。</p>
+    <p><b>推荐做法：</b>两张都压到 1080 宽，无需单独保留二维码原图——解码实测显示二维码有充足余量。注意必须用按宽度缩放的命令，不能用按最长边的参数。</p>
+  </div>
+
+  <section>
+    <h2>一、整图对比</h2>
+    <p class="desc">左右两张以相同显示宽度并排，直接看文字边缘、照片细节、二维码的差别。</p>
+    <div class="pair-grid">
+
+      <div class="pair">
+        <div class="pair-title">图 1 · 法兰绒手冲咖啡 <span>收益最大</span></div>
+        <div class="shots">
+          <div class="shot">
+            <div class="cap"><b>线上原图</b></div>
+            <img src="assets/intro-compare/intro1_before.jpg" alt="图1原图">
+            <div class="meta">1600×4400 · 1.24 MB</div>
+          </div>
+          <div class="shot">
+            <div class="cap"><b>1080 宽压缩</b></div>
+            <img src="assets/intro-compare/intro1_after.jpg" alt="图1压缩版">
+            <div class="meta">1080×2970 · 432 KB · 省 66%</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="pair">
+        <div class="pair-title">图 2 · 清酒品鉴 <span>收益较小</span></div>
+        <div class="shots">
+          <div class="shot">
+            <div class="cap"><b>线上原图</b></div>
+            <img src="assets/intro-compare/intro2_before.jpg" alt="图2原图">
+            <div class="meta">1280×3360 · 446 KB</div>
+          </div>
+          <div class="shot">
+            <div class="cap"><b>1080 宽压缩</b></div>
+            <img src="assets/intro-compare/intro2_after.jpg" alt="图2压缩版">
+            <div class="meta">1080×2835 · 394 KB · 省 12%</div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <section>
+    <h2>二、二维码局部放大对比</h2>
+    <p class="desc">二维码是这类长图对压缩最敏感的区域。下面是从两张图同一相对位置裁出的局部，左右等比对照。</p>
+    <div class="qr-grid">
+
+      <div class="qr-item">
+        <h3>图 1 二维码</h3>
+        <div class="qr-pair">
+          <div class="qr-shot">
+            <div class="cap">原图 · 800×880</div>
+            <img src="assets/intro-compare/qr1_before.jpg" alt="图1二维码原图">
+          </div>
+          <div class="qr-shot">
+            <div class="cap">1080 版 · 540×594</div>
+            <img src="assets/intro-compare/qr1_after.jpg" alt="图1二维码压缩版">
+          </div>
+        </div>
+        <div class="tag">两版均可解码</div>
+        <div class="qr-payload">https://u.wechat.com/EGJ-ir-4LFrqeg__xGQq188</div>
+      </div>
+
+      <div class="qr-item">
+        <h3>图 2 二维码</h3>
+        <div class="qr-pair">
+          <div class="qr-shot">
+            <div class="cap">原图 · 560×680</div>
+            <img src="assets/intro-compare/qr2_before.jpg" alt="图2二维码原图">
+          </div>
+          <div class="qr-shot">
+            <div class="cap">1080 版 · 473×574</div>
+            <img src="assets/intro-compare/qr2_after.jpg" alt="图2二维码压缩版">
+          </div>
+        </div>
+        <div class="tag">两版均可解码</div>
+        <div class="qr-payload">https://u.wechat.com/MLmZOmqxCTFMdxmXmCrBkCA?s=1</div>
+      </div>
+
+    </div>
+  </section>
+
+  <section>
+    <h2>三、扫码实测（macOS 系统视觉库）</h2>
+    <p class="desc">把二维码区域进一步缩小，模拟手机屏幕上不同显示尺寸。✅ = 成功解出与原图一致的链接。</p>
+    <table>
+      <thead>
+        <tr><th>样本</th><th>原生尺寸</th><th>缩到 360px 宽</th><th>缩到 240px 宽</th><th>缩到 180px 宽</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>图 1 · 原图</td><td class="yes">✅</td><td class="yes">✅</td><td class="yes">✅</td><td class="yes">✅</td></tr>
+        <tr><td>图 1 · 1080 版</td><td class="yes">✅</td><td class="yes">✅</td><td class="yes">✅</td><td class="yes">✅</td></tr>
+        <tr><td>图 2 · 原图</td><td class="yes">✅</td><td class="yes">✅</td><td class="yes">✅</td><td class="yes">✅</td></tr>
+        <tr><td>图 2 · 1080 版</td><td class="yes">✅</td><td class="yes">✅</td><td class="yes">✅</td><td class="yes">✅</td></tr>
+      </tbody>
+    </table>
+    <p class="desc" style="margin:12px 0 0;">整张原图与整张 1080 压缩图也均可直接解码。实际手机全屏查看时，二维码宽度约 300–500px，远高于上述测试下限，安全余量充足。</p>
+  </section>
+
+  <section>
+    <h2>四、如果要压，用这条命令</h2>
+    <p class="desc">按宽度缩放，保持竖版长图的完整高度：</p>
+    <pre>sips --resampleWidth 1080 intro1.jpg --out intro1_w1080.jpg
+sips --resampleWidth 1080 intro2.jpg --out intro2_w1080.jpg</pre>
+    <div class="note"><b>注意：</b>不要用 <code>sips -Z 1080</code>。<code>-Z</code> 按<b>最长边</b>缩放，而这两张图最长边是高，会压成 96px / 132px 宽的废图。实测踩过这个坑。</div>
+  </section>
+
+  <div class="foot">样本与解码结果基于 2026-12-17 线上实际图片 · 仅供本次压缩决策参考</div>
+</div>
+</body>
+</html>
