@@ -11,11 +11,13 @@
 // 2) 对外不暴露命令式方法（selectComponent 在 onLoad 阶段可能返回 null），全部由 show 属性驱动。
 // 3) 支持最小展示时长 minShow，避免数据 50ms 返回时遮罩「闪一下」。
 // 4) 素材缺失/损坏 → binderror → inkErr 降级为竖排文字，更换素材无需改任何代码。
-// 5) **跟随系统深浅色**：底色 + 墨色随系统外观切换，与微信自己的启动页（扫码瞬间的黑/白屏）
-//    视觉无缝衔接，避免「黑 → 白」跳变。墨色由素材决定：浅色黑墨(*-l*)、深色白墨(*-d*)。
+// 5) **固定浅色 + 黑墨**（2026-12-18 修正）：底色 = 页面底色 var(--fill-2)，淡出摘除零色差、不闪。
+//    此前跟随系统深浅色：深色手机上遮罩纯黑、页面却是浅色，淡出时「黑 → 白」强反差闪；
+//    且纯白遮罩 vs #FAFAFA 页面也有轻微亮度跳变。项目页面本身无深色适配，故统一固定浅色。
+//    墨色由素材决定：黑墨(*-l*)、白墨(*-d*)；现恒用黑墨。
 //
-// ⚠️ 关于微信启动页：扫码进入小程序时先出现的是**微信自己的启动页**（Splash），
-//    它由微信渲染、跟随系统外观，且**小程序无法设置**。所以只能靠本组件跟随系统深浅色来逼近。
+// ⚠️ 关于微信启动页：扫码进入小程序时先出现的是微信自己的启动页（Splash），跟随系统外观且不可设置。
+//    本组件不再试图跟随它切黑——跟随反而与浅色页面冲突造成闪烁，统一浅色整体更稳。
 Component({
   properties: {
     show:    { type: Boolean, value: false },
@@ -43,23 +45,13 @@ Component({
     attached() {
       this._timers = []
       this._shownAt = 0
-      this._setTheme(this._readTheme())
-
-      // 监听系统外观切换（遮罩显示期间用户切深色也能实时跟上，墨色随之切换）
-      this._themeCb = (res) => {
-        const t = (res && res.theme) || 'light'
-        if (t !== this.data.theme) this._setTheme(t)
-      }
-      try {
-        if (wx.onThemeChange) wx.onThemeChange(this._themeCb)
-      } catch (e) { /* 低版本基础库无此 API，静默降级为 light */ }
+      // 固定浅色 + 黑墨：项目页面无深色适配，遮罩跟随系统切黑会在淡出时造成「黑→白」强反差闪。
+      // 不再注册 onThemeChange，主题恒为 light（_readTheme 亦固定返回 light）。
+      this._setTheme('light')
     },
     detached() {
       (this._timers || []).forEach(clearTimeout)
       this._timers = []
-      try {
-        if (wx.offThemeChange && this._themeCb) wx.offThemeChange(this._themeCb)
-      } catch (e) { /* ignore */ }
     }
   },
 
@@ -75,7 +67,10 @@ Component({
         this.setData({ visible: true, fading: false, inkErr: false })
         return
       }
-      // 隐藏：先补足最小展示时长，再加 .pl-fade，最后摘除节点
+      // 隐藏：补足最小展示时长 → 下一帧加 .pl-fade 触发 opacity 过渡 →
+      //       由 transitionend 【精确】在过渡真正结束时摘除节点，并配超时兜底防止该事件丢失。
+      // 2026-12-18 第二层：原实现用 setTimeout(fade+20) 摘除，与 CSS transition 是两套独立计时，
+      // 滴帧/后台切前台时二者错位 → 节点在 opacity 尚未到 0 时被 wx:if 拔掉 = 闪一下。
       if (!this.data.visible || this.data.fading) return
       const min = this.properties.minShow || 0
       const waited = Date.now() - (this._shownAt || 0)
@@ -85,9 +80,9 @@ Component({
         // 下一帧再加 class，确保 opacity:1 → 0 的 transition 能生效
         this._timers.push(setTimeout(() => {
           this.setData({ fading: true })
-          this._timers.push(setTimeout(() => {
-            this.setData({ visible: false, fading: false })
-          }, fade + 20))
+          if (fade <= 0) return this._finishFade()  // 无过渡：transitionend 不会来，直接摘除
+          // 兜底：transitionend 丢失/未触发时按 fadeMs 强制摘除，留 80ms 余量
+          this._timers.push(setTimeout(() => this._finishFade(), fade + 80))
         }, 20))
       }, wait))
     }
@@ -98,12 +93,10 @@ Component({
       (this._timers || []).forEach(clearTimeout)
       this._timers = []
     },
-    // 读系统外观。取不到（老基础库 / 异常）时按 light 处理，绝不影响遮罩显示
+    // 固定返回 light：页面无深色适配，遮罩必须始终浅色+黑墨，避免淡出时「黑→白」跳变。
+    // 保留此方法名仅为兼容 show observer 里的重探调用，不再读系统主题。
     _readTheme() {
-      try {
-        const info = wx.getSystemInfoSync ? wx.getSystemInfoSync() : {}
-        return (info && info.theme) === 'dark' ? 'dark' : 'light'
-      } catch (e) { return 'light' }
+      return 'light'
     },
     // 应用外观：theme + 墨色 + 素材路径（hero-l 浅色黑墨 / hero-d 深色白墨）
     _setTheme(t) {
@@ -115,6 +108,19 @@ Component({
         heroSrc: `/assets/logink/hero-${tone}.png`,
         signSrcs: [1, 2, 3, 4, 5].map((n) => `/assets/logink/sig-${tone}${n}.png`)
       })
+    },
+    // 淡出过渡真正结束才摘除节点：与 CSS transition 完全同步，消除时序错位造成的闪。
+    // 只认遮罩自身(opacity)的 transitionend；落款子元素的 transform/opacity 动画冒泡上来要忽略。
+    onFadeEnd(e) {
+      if (!this.data.fading) return
+      if (e && e.currentTarget && e.target !== e.currentTarget) return
+      if (e && e.detail && e.detail.propertyName && e.detail.propertyName !== 'opacity') return
+      this._finishFade()
+    },
+    // 摘除节点（幂等）：transitionend 与兜底定时器都可能调用，只执行第一次。
+    _finishFade() {
+      if (!this.data.fading) return
+      this.setData({ visible: false, fading: false })
     },
     // 拦截穿透：遮罩期间不让底层列表滚动 / 元素被误触
     noop() {},

@@ -15,6 +15,36 @@ const CACHE_KEY = 'homepageCacheV1'
 const CACHE_VER = 4
 const CACHE_TTL = 10 * 60 * 1000   // 10 分钟；超时后回退到「等网络」的正常流程
 
+// ── 首页数据内容签名（2026-12-18：杜绝静默刷新造成的「二次重载」）──────────
+// 云函数 getHomepage 每次都调 getTempFileURL 生成【带 sign 的新临时 URL】，
+// 两次请求的图片 URL 字符串必然不同，但指向同一张图。缓存命中场景：
+//   先用缓存 URL 渲染 → 遮罩淡出 → 静默刷新回包 → URL 全变 → <image src> 重写 → 整页图片重载，
+//   用户肉眼看到「加载完成后又闪着重载一次」。
+// 解法：比较数据时剥掉 URL 的查询串（?sign=...&t=...），只比稳定内容；
+//       若内容未变（仅 sign 刷新）则跳过 setData，图片不重载。
+function stripQuery(url) {
+  if (typeof url !== 'string') return url
+  const i = url.indexOf('?')
+  return i >= 0 ? url.slice(0, i) : url
+}
+// 只取影响用户可见内容的字段，避免加/减无关字段导致误判为「有变化」
+function contentSignature(d) {
+  if (!d) return ''
+  const hp = d.homepage || {}
+  const projs = (d.projects || []).map(p => [
+    p._id, p.name, p.bookStatus, p.intro, stripQuery(p.iconUrl), stripQuery(p.imageUrl),
+    (p.availableDates || []).map(x => x.ymd || x.label).join(',')
+  ].join('|')).join(';')
+  const prods = (d.products || []).map(p => [
+    p._id, p.name, p.price, stripQuery(p.imageUrl), p.ratio || ''
+  ].join('|')).join(';')
+  const cats = (d.categories || []).map(c => [c.id || c._id, c.name].join('|')).join(';')
+  return JSON.stringify([
+    hp.intro || '', stripQuery(hp.heroImageUrl), hp.logo || '',
+    d.aiEnabled !== false, projs, prods, cats
+  ])
+}
+
 // 双列瀑布流：按图片宽高比**贪心分列**（总是把卡片给当前较矮的一列），
 // 两列底边偏差被压到「一张卡以内」且图片保持原始构图。
 // ⚠️ 早期实现是「按索引奇偶拆两列」（0,2,4…进左列），不看卡片高度 ——
@@ -93,9 +123,17 @@ Page({
   },
 
   // 后台静默刷新：成功则静默覆盖，失败不打扰（缓存已经把内容显示出来了）
+  // ⚠️ 2026-12-18：加内容签名判断——云函数每次返回带新 sign 的临时 URL，
+  //    若内容没变却重新 setData，会让所有 <image> 重载＝用户看到「加载后又重载一次」。
+  //    签名相同则只更新缓存（供下次冷启动），不碰当前 DOM。
   refreshSilently() {
     return call('getHomepage')
-      .then(d => { this.writeCache(d); this.renderHomepage(d) })
+      .then(d => {
+        this.writeCache(d)
+        const sig = contentSignature(d)
+        if (this._renderedSig && sig === this._renderedSig) return  // 内容未变，跳过渲染
+        this.renderHomepage(d)
+      })
       .catch(() => {})
   },
 
@@ -138,6 +176,8 @@ Page({
         patch.colB = cols.colB
       }
       this.setData(patch, () => {
+        // 记录本次已渲染内容签名，供 refreshSilently 判断是否值得重渲染（剥掉 URL sign 后比较）
+        this._renderedSig = contentSignature(d)
         // 非首屏渲染（缓存命中后的静默刷新）：不动图片门，并把预算清零
         if (!first) { this._imgBudget = 0; return }
         // 图片门：在渲染回调里统计首屏真实图片张数（此时图片尚未开始加载，

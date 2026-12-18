@@ -7,11 +7,12 @@
      ⚠️ 绝不要用 wx:if 摘掉页面内容来「隐藏」中间态 —— 那会破坏 aiFab 的尺寸测量
         与 AI 页 scroll-into-view 的目标节点。遮罩只负责盖住。
      素材：assets/logink/hero-{l,d}.png（主书法）+ sig-{l,d}1..5.png（落款逐字切片），
-          l = 浅色黑墨 / d = 深色白墨（两套预生成，不依赖运行时 filter）。
+          l = 浅色黑墨 / d = 深色白墨；现固定用 l（浅色黑墨），与浅色页面底色衔接不闪。
      兜底：任一图 binderror → inkErr → 退化为竖排文字，绝不白屏。 -->
 <view wx:if="{{visible}}"
-      class="pl-mask {{fading ? 'pl-fade' : ''}} {{theme === 'dark' ? 'pl-dark' : ''}}"
-      style="z-index: {{zIndex}}"
+      class="pl-mask {{fading ? 'pl-fade' : ''}}"
+      style="z-index: {{zIndex}}; transition-duration: {{fadeMs}}ms"
+      bindtransitionend="onFadeEnd"
       catchtouchmove="noop">
   <view class="pl-mark">
     <!-- ① 主书法：静态单图，无动画 -->

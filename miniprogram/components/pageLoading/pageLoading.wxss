@@ -2,10 +2,12 @@
    视觉：主书法「珈琲与清酒」竖排**静态常显、无动画**；
         + 落款「二曜路8号」竖排小字逐字落笔（播完未就绪则循环重播）。
        （注：书法用的是日式汉字「珈琲」，即口常说的「咖啡与清酒」）
-   底色：对齐**微信自己的启动页**——浅色纯白 / 深色纯黑，跟随系统外观。
+   底色：**与页面底色 var(--fill-2)（#FAFAFA）完全一致**。
+       ⚠️ 2026-12-18 修复首屏闪烁：原底色纯白（浅）/纯黑（深）与页面 #FAFAFA 不一致，
+          淡出结束 wx:if 摘除遮罩的瞬间会出现 白/黑 → #FAFAFA 的亮度跳变，肉眼可见「闪一下」。
+          项目本身无深色适配（app.json 无 darkmode、app.wxss 恒为浅色令牌），
+          故遮罩固定浅色 + 黑墨，与页面无缝衔接，摘除瞬间零色差。
    层级：默认 1050（压住 aiFab 的 999）；AI 页传 1090（必须 < 1100，见 ai.wxss 的 .pmask）。
-   ⚠️ 深浅色：微信启动页跟随系统外观、小程序无法设置，只能让本遮罩也跟随系统，
-      做到「白天白配白、晚上黑配黑」。墨色由素材决定：浅色黑墨(hero-l/sig-l*)、深色白墨(hero-d/sig-d*)。
 
    几何（全部来自源图墨迹实测，改素材请同步改这里）：
      源图 e25af1e9...png（400×949）整体墨迹 = x40-319 / y61-888 = 280 × 828
@@ -29,20 +31,17 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  background: #FFFFFF;      /* 浅色：纯白，对齐微信启动页 */
+  background: var(--fill-2); /* 与页面底色一致（#FAFAFA），摘除瞬间零色差、不闪 */
   opacity: 1;
 }
 
-/* 深色：纯黑，对齐微信夜间启动页 */
-.pl-mask.pl-dark {
-  background: #000000;
-}
-
-/* 淡出（收笔）：与页面底色有极浅色差，故比页面转场略长一点，过渡更柔和；
+/* 淡出（收笔）：时长由 wxml 内联 transition-duration 注入（= 组件 fadeMs 属性，默认 420ms），
+   与 JS 的 transitionend 摘除、兜底定时器共用同一个值，消除两处硬编码漂移。
    淡出期间不拦截点击 */
 .pl-mask.pl-fade {
   opacity: 0;
-  transition: opacity 420ms ease-out;
+  transition-property: opacity;
+  transition-timing-function: ease-out;
   pointer-events: none;
 }
 
@@ -77,9 +76,6 @@
   font-size: 35rpx;   /* 44rpx × 0.8，与整体缩放同步 */
   line-height: 1.5;
   color: #1A1A1A;
-}
-.pl-dark .pl-mark-ph {
-  color: #FFFFFF;
 }
 
 /* ===== 落款「二曜路8号」：竖排小字，挂在容器左侧之外 ===== */
@@ -119,7 +115,4 @@
   line-height: 1.5;
   text-align: center;
   color: #8A8A8A;
-}
-.pl-dark .pl-sign-ph .pl-sign-c {
-  color: rgba(255, 255, 255, 0.62);
 }
