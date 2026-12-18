@@ -19,6 +19,11 @@ App({
       env: ENV_ID,
       traceUser: true
     })
+    // 全局隐私授权守卫：整个小程序只注册一次 wx.onNeedPrivacyAuthorization，
+    // 任何页面触发隐私接口（chooseAvatar/getPhoneNumber/chooseMedia/录音）未同意时，
+    // 统一由 components/privacyGate 弹窗拉起，用户同意后放行 pending 接口。
+    // ⚠️ 必须在所有业务页面之前完成注册——此前 AI 页私注册导致评论页点头像无响应（6.8.4 审核被拒）。
+    try { require('./utils/privacy').init() } catch (e) { console.error('privacy init fail', e) }
     // 全局错误上报（onError + 未捕获 Promise 拒绝）→ errorLogs 集合。
     // 必须在 cloud.init 之后：上报走 wx.cloud.callFunction。
     // 此前项目无任何全局错误日志，线上报错（如分享到朋友圈打开失败）只能靠用户口述。

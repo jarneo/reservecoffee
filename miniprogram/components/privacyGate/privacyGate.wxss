@@ -1,0 +1,6 @@
+.pg-mask { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; z-index: 1200; }
+.pg-card { width: 580rpx; background: #fff; border-radius: 20rpx; padding: 40rpx 36rpx; box-sizing: border-box; }
+.pg-title { font-size: 32rpx; font-weight: 600; text-align: center; margin-bottom: 20rpx; color: var(--ink); }
+.pg-body { font-size: 26rpx; line-height: 1.7; color: var(--ink-2); margin-bottom: 32rpx; }
+.pg-link { color: var(--brand); text-decoration: underline; }
+.pg-cancel { text-align: center; font-size: 24rpx; color: var(--ink-3); margin-top: 22rpx; padding: 8rpx 0; }

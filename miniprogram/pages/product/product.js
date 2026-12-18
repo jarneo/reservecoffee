@@ -51,7 +51,12 @@ Page({
   // 写评价入口：未授权先弹窗；已拒绝则提示无入口
   onWrite() {
     if (this.data.authState === 'denied') return wx.showToast({ title: '你已拒绝授权，无法发表评价', icon: 'none' })
-    if (!this.data.authorized) return this.setData({ showAuth: true })
+    if (this.data.authorized) return
+    // 在用户手势内主动确保《用户隐私保护指引》已同意：
+    //   · input[type=nickname] 未同意时会静默降级为普通文本框，拿不到「使用微信昵称」气泡；
+    //   · chooseAvatar 在首次进入时也会触发被动授权，二者都靠这次同意一次性打通。
+    // 这是 6.8.4 审核「点头像无响应」的核心防线（全局组件兜被动 + 此处兜主动）。
+    require('../../utils/privacy').ensure().then(() => this.setData({ showAuth: true }))
   },
   onAuthConfirm() {
     if (!this.data.pAvatar) return wx.showToast({ title: '请获取微信头像', icon: 'none' })

@@ -77,9 +77,9 @@ Page({
     voiceVol: 12,          // 音量条高度（%，由识别回调驱动，见 _bumpVolume 注释）
     voicePending: false,   // 语音识别结果已落回输入框、待用户复查/撤销后再发送
     pluginOk: !!plugin,    // WechatSI 不可用时自动隐藏麦克风图标
-    // 隐私授权（录音属隐私接口，须先让用户同意《用户隐私保护指引》）
-    showPrivacy: false,
-    privacyName: '《用户隐私保护指引》',
+    // 隐私授权已收敛到全局守卫 utils/privacy + components/privacyGate（app.js 注册一次）。
+    // ⚠️ 不要在页面里私注册 wx.onNeedPrivacyAuthorization：它是全局事件，会把别页的
+    //    pending 请求接到本页弹窗上，导致对方页面「点击无响应」（6.8.4 审核被拒根因）。
     // 快捷短语（输入框上方）：后台「AI 咨询 · 快捷短语」可配置，点一下即发送 item.text
     quickReplies: DEFAULT_QUICK.map((x, i) => ({ _i: i, label: x.label, text: x.text })),
     // ===== 资料补全层 =====
@@ -475,53 +475,15 @@ Page({
     } catch (e) {
       this.setData({ pluginOk: false })
     }
-
-    // 被动监听：微信在调用隐私接口而用户未同步过同意状态时触发（基础库 ≥2.32.3）
-    if (wx.onNeedPrivacyAuthorization) {
-      wx.onNeedPrivacyAuthorization(resolve => {
-        this._privacyResolve = resolve
-        this.setData({ showPrivacy: true })
-      })
-    }
-    if (wx.getPrivacySetting) {
-      wx.getPrivacySetting({
-        success: r => { if (r && r.privacyContractName) this.setData({ privacyName: r.privacyContractName }) },
-        fail: () => {}
-      })
-    }
+    // 隐私监听已移到 app.js 全局注册（utils/privacy），本页不再私注册 onNeedPrivacyAuthorization。
   },
 
   // ===== 隐私授权 =====
-  // 录音属隐私接口：须先让用户点击同意按钮同步「已阅读隐私协议」，否则接口被微信拦截
+  // 录音属隐私接口：切语音态前主动确保用户已同意《用户隐私保护指引》。
+  // 委托全局守卫 utils/privacy —— 弹窗由全局组件在任意页面统一呈现；
+  // 拒绝时返回 false，toggleMode 会据此退出语音态，回到手工输入。
   ensurePrivacy() {
-    return new Promise(resolve => {
-      if (!wx.getPrivacySetting) return resolve(true) // 低基础库无隐私校验，不阻断
-      wx.getPrivacySetting({
-        success: r => {
-          if (!r || !r.needAuthorization) return resolve(true)
-          this._privacyWaiter = resolve
-          this.setData({ showPrivacy: true })
-        },
-        fail: () => resolve(true)
-      })
-    })
-  },
-
-  openPrivacyContract() {
-    if (wx.openPrivacyContract) wx.openPrivacyContract({})
-  },
-
-  onAgreePrivacy() {
-    this.setData({ showPrivacy: false })
-    if (this._privacyResolve) { const r = this._privacyResolve; this._privacyResolve = null; r({ buttonId: 'agree-btn', event: 'agree' }) }
-    if (this._privacyWaiter) { const w = this._privacyWaiter; this._privacyWaiter = null; w(true) }
-  },
-
-  onDisagreePrivacy() {
-    this.setData({ showPrivacy: false, voiceMode: false })
-    if (this._privacyResolve) { const r = this._privacyResolve; this._privacyResolve = null; r({ event: 'disagree' }) }
-    if (this._privacyWaiter) { const w = this._privacyWaiter; this._privacyWaiter = null; w(false) }
-    wx.showToast({ title: '已跳过，可手工输入', icon: 'none' })
+    return require('../../utils/privacy').ensure()
   },
 
   async toggleMode() {

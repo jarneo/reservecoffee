@@ -73,15 +73,7 @@
     </view>
   </view>
 
-  <!-- 隐私授权弹窗（录音属隐私接口，须先同步用户已同意《用户隐私保护指引》） -->
-  <view wx:if="{{showPrivacy}}" class="pmask">
-    <view class="pcard">
-      <view class="ptitle">用户隐私保护提示</view>
-      <view class="pbody">预约会用到麦克风（语音输入）与手机号等信息。使用前请先阅读并同意<text class="plink" bindtap="openPrivacyContract">{{privacyName}}</text>。</view>
-      <button id="agree-btn" class="btn block" open-type="agreePrivacyAuthorization" bindagreeprivacyauthorization="onAgreePrivacy">同意并继续</button>
-      <view class="tap muted sm" bindtap="onDisagreePrivacy" style="text-align:center;margin-top:20rpx">不同意，改用手工输入</view>
-    </view>
-  </view>
+  <!-- 隐私授权弹窗已收敛到全局组件 components/privacyGate（app.json 全局注册，每页已注入 <privacy-gate />） -->
 
   <!-- 录音中：实时识别浮层（参考微信语音输入：常驻「上滑取消」提示；进入取消区整体翻红）
        计时 = 真实录音秒数；音量条 = 由识别回调驱动（WechatSI 不提供实时分贝） -->
@@ -130,3 +122,4 @@
 </view>
 
 <path-bar />
+<privacy-gate />

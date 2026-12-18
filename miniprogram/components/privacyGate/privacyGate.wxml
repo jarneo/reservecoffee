@@ -1,0 +1,9 @@
+<!-- 全局隐私授权弹窗：任何页面触发隐私接口未同意时，由 utils/privacy 统一拉起 -->
+<view wx:if="{{show}}" class="pg-mask" catchtouchmove="noop">
+  <view class="pg-card">
+    <view class="pg-title">用户隐私保护提示</view>
+    <view class="pg-body">为正常使用头像、手机号等功能，请先阅读并同意<text class="pg-link" bindtap="openContract">{{privacyName}}</text>。若不同意，可关闭本页或改用手动填写。</view>
+    <button id="agree-btn" class="btn block" open-type="agreePrivacyAuthorization" bindagreeprivacyauthorization="onAgree">同意并继续</button>
+    <view class="pg-cancel" bindtap="onDisagree">暂不使用</view>
+  </view>
+</view>

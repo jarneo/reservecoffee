@@ -56,7 +56,8 @@
   },
   "componentFramework": "glass-easel",
   "usingComponents": {
-    "page-loading": "/components/pageLoading/pageLoading"
+    "page-loading": "/components/pageLoading/pageLoading",
+    "privacy-gate": "/components/privacyGate/privacyGate"
   },
   "plugins": {
     "WechatSI": {

@@ -106,3 +106,4 @@
 <view wx:else class="page"><view class="empty muted">加载中…</view></view>
 
 <path-bar />
+<privacy-gate />

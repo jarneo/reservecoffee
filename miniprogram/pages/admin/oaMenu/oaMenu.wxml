@@ -128,3 +128,4 @@
 </view>
 
 <path-bar />
+<privacy-gate />
